@@ -47,7 +47,7 @@
       return;
     }
   }
-  const TEP_VERSION = '4.41';
+  const TEP_VERSION = '4.42';
   // If a panel from this exact build is already injected, toggle its visibility.
   // If a panel from an older build is still on the page (user re-installed the
   // bookmarklet without refreshing the tab), tear it down so the new code can
@@ -3096,6 +3096,16 @@
     .tep-agentkind-badge--cloud { background: rgba(59,130,246,.18); color: var(--tep-blue-soft); }
     .tep-agentkind-badge--enterprise { background: rgba(34,197,94,.18); color: #86efac; }
     .tep-agentkind-badge--endpoint { background: rgba(167,139,250,.18); color: #c4b5fd; }
+    /* Shared-in test (owned by another account group) in the SaaS / Network
+       lists - same yellow as the Manage list's shared tag. */
+    .tep-shared-badge {
+      display: inline-flex; align-items: center; vertical-align: middle; margin-left: 4px;
+      padding: 1px 6px; border-radius: 999px; cursor: help;
+      font-size: 9.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase;
+      color: var(--tep-yellow);
+      background: color-mix(in srgb, var(--tep-yellow) 15%, transparent);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tep-yellow) 35%, transparent);
+    }
     /* EXPERIMENTAL (test-destinations MVP): the per-row "locate destination"
        pin — subtle by default, orange on hover. */
     /* Foot of the list: collapse back to the trace view.
@@ -3131,6 +3141,18 @@
       position: static; transform: none; left: auto;
     }
     .tep-breakdown-min .tep-breakdown-foot { display: none; }
+    /* "A - Z" sort toggle: the foot's right corner, mirroring Clear selections
+       on the left so the collapse arrow stays centred. Lit orange while on. */
+    .tep-breakdown-sort {
+      position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+      background: none; border: 0; padding: 2px 6px; border-radius: 999px; cursor: pointer;
+      font-size: 10.5px; line-height: 1.2; font-weight: 600; color: var(--tep-slate-400);
+      text-decoration: underline; text-underline-offset: 2px; white-space: nowrap;
+      transition: color .12s ease, background .12s ease;
+    }
+    .tep-breakdown-sort:hover { color: var(--tep-orange); }
+    .tep-breakdown-sort.is-on { color: var(--tep-orange-fg); background: rgba(249,115,22,.18); text-decoration: none; }
+    .tep-breakdown-sort:focus-visible { outline: 2px solid var(--tep-orange); outline-offset: 2px; }
     .tep-breakdown-collapse {
       display: inline-flex; align-items: center; justify-content: center;
       width: 34px; height: 18px; padding: 0; border-radius: 999px; cursor: pointer;
@@ -8226,7 +8248,10 @@
     // have their own function-level caches upstream).
     const canDedup = method === 'GET' && !options.body;
     if (canDedup) {
-      const key = 'GET ' + pathStr;
+      // The referrer is part of the key: /ajax/agent/view/generic-tests answers
+      // per module by Referer (cloud/enterprise vs routing), so two in-flight
+      // calls to the same path with different referrers are different requests.
+      const key = 'GET ' + pathStr + (options.referrer ? ' @' + options.referrer : '');
       const pending = tepAjaxInflightGets.get(key);
       if (pending) return pending.then((b) => tepAjaxBufferedToResponse(b));
       const bufferedP = tepAjaxSchedule(() => tepAjaxDoFetch(path, finalOptions, pathStr))
@@ -37093,6 +37118,149 @@
   }
   /** One <a>/<div> row per HTTP Server test for the SaaS Health breakdown -
    *  shared by the click-through popover and the inline search-match list. */
+  /** Shared tests on the map. The SaaS / Network Health lists come from
+   *  dashboard data (NAS), which already includes tests shared into this
+   *  account group from another one - CONFIRMED live: their rows were there,
+   *  just indistinguishable from this account's own tests. The user asked for
+   *  a "Shared" tag on those rows (CONFIRMED via user request); disabled
+   *  shared tests stay off the map, since they have no results to show.
+   *  NAS carries no owner, so the ids come from the test list
+   *  (/ajax/agent/view/generic-tests, the cloud/enterprise module), which is
+   *  one light GET cached per account group. allTests is empty on the
+   *  dashboard page, so this cannot lean on the Manage list. */
+  const TEP_SHARED_IDS_TTL_MS = 10 * 60 * 1000;
+  let tepSharedTestIdsCache = null;   // { ts, key, ids: Set<String testId> }
+  let tepSharedTestIdsInflight = null;
+  /** Which tests in a raw test list belong to another account group. The
+   *  owner is the account group most tests carry, unless the session's own
+   *  account is present in the list (a login-as session's account matches
+   *  none of the tests, so it can't be trusted on its own). A test's own
+   *  isShared flag is NOT used: it may also mean "shared out to others". */
+  function tepSharedIdsFromTestList(list) {
+    const ids = new Set();
+    if (!Array.isArray(list) || !list.length) return ids;
+    const counts = new Map();
+    for (const t of list) {
+      if (!t || t.aid == null || String(t.aid).trim() === '') continue;
+      const a = String(t.aid);
+      counts.set(a, (counts.get(a) || 0) + 1);
+    }
+    const cur = teInitData && teInitData._currentAid != null ? String(teInitData._currentAid) : '';
+    let own = cur && counts.has(cur) ? cur : '';
+    if (!own) { let best = 0; for (const [a, n] of counts) if (n > best) { best = n; own = a; } }
+    for (const t of list) {
+      if (!t) continue;
+      const id = t.testId != null ? t.testId : t.id;
+      if (id == null) continue;
+      const foreign = (own && t.aid != null && String(t.aid).trim() !== '' && String(t.aid) !== own)
+        || t.sharedFromAccountId != null;
+      if (foreign) ids.add(String(id));
+    }
+    return ids;
+  }
+  async function tepLoadSharedTestIds(force) {
+    const key = teInitData && teInitData._currentAid != null ? String(teInitData._currentAid) : '';
+    if (!force && tepSharedTestIdsCache && tepSharedTestIdsCache.key === key
+        && (Date.now() - tepSharedTestIdsCache.ts) < TEP_SHARED_IDS_TTL_MS) {
+      return tepSharedTestIdsCache.ids;
+    }
+    if (tepSharedTestIdsInflight) return tepSharedTestIdsInflight;
+    tepSharedTestIdsInflight = (async () => {
+      try {
+        const origin = (typeof location !== 'undefined' && location.origin) ? location.origin : '';
+        const resp = await ajax('/ajax/agent/view/generic-tests', { referrer: `${origin}/network-app-synthetics/views/`, referrerPolicy: 'unsafe-url' });
+        if (!resp || !resp.ok) throw new Error(resp ? 'HTTP ' + resp.status : 'no response');
+        const data = await resp.json().catch(() => null);
+        const list = [];
+        (function walk(o, depth) {
+          if (!o || typeof o !== 'object' || depth > 5) return;
+          if (Array.isArray(o)) {
+            for (const x of o) {
+              if (x && typeof x === 'object' && (x.testId != null || x.id != null) && (x.testType != null || x.type != null)) list.push(x);
+              else walk(x, depth + 1);
+            }
+            return;
+          }
+          for (const v of Object.values(o)) walk(v, depth + 1);
+        })(data, 0);
+        if (!list.length) throw new Error('no tests in the list');
+        const ids = tepSharedIdsFromTestList(list);
+        tepSharedTestIdsCache = { ts: Date.now(), key, ids };
+        if (ids.size) log(`Shared tests: ${ids.size} shared into this account group — tagged in the SaaS / Network lists.`, 'tep-log-info');
+        return ids;
+      } catch (e) {
+        // Fall back to what the Manage list already knows (or the last good
+        // answer); an empty set just means no tags, never a broken list.
+        const fromManage = new Set((Array.isArray(allSharedTests) ? allSharedTests : [])
+          .map((t) => String(t.testId != null ? t.testId : t.id)));
+        const ids = fromManage.size ? fromManage : (tepSharedTestIdsCache ? tepSharedTestIdsCache.ids : new Set());
+        log(`Shared tests: list unavailable (${e.message}) — ${ids.size ? 'using the last known set' : 'no shared tags'}.`, 'tep-log-info');
+        return ids;
+      } finally {
+        tepSharedTestIdsInflight = null;
+      }
+    })();
+    return tepSharedTestIdsInflight;
+  }
+  /** Flag breakdown rows whose test is shared in (endpoint tests never are). */
+  function tepMarkSharedRows(rows, ids) {
+    if (!Array.isArray(rows)) return rows;
+    for (const r of rows) r.isShared = !!(ids && ids.size && !r.isEndpoint && r.testId != null && ids.has(String(r.testId)));
+    return rows;
+  }
+  const TEP_SHARED_BADGE_HTML = ' <span class="tep-shared-badge" title="Shared with this account group from another one. Its results show here, but the test is owned, edited and billed there.">Shared</span>';
+
+  /** SaaS / Network Health list order. 'health' (worst first) is the default;
+   *  the foot's "A - Z" toggle switches to alphabetical and back. One setting
+   *  for both lists, kept for the session only so a fresh load always opens
+   *  on Health. CONFIRMED via user request. */
+  let tepBreakdownSort = 'health';
+  function tepBreakdownSortedRows(rows) {
+    if (tepBreakdownSort !== 'az' || !Array.isArray(rows)) return rows;
+    return rows.slice().sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), undefined, { numeric: true, sensitivity: 'base' }));
+  }
+  function tepBreakdownSortBtnHtml() {
+    const az = tepBreakdownSort === 'az';
+    return `<button type="button" class="tep-breakdown-sort${az ? ' is-on' : ''}" aria-pressed="${az}"`
+      + ` title="${az ? 'Sorted A to Z. Click to sort by health again (worst first).' : 'Sort A to Z. Click again to go back to health (worst first).'}">A &ndash; Z</button>`;
+  }
+  /** Flip the order and repaint one open list in place. Rows are built as a
+   *  string, so the async agent badges and the trace ticks are re-applied. */
+  function tepBreakdownToggleSort(pop, rows, rowsHtmlFn) {
+    tepBreakdownSort = tepBreakdownSort === 'az' ? 'health' : 'az';
+    const list = pop.querySelector('.tep-saas-breakdown-list');
+    if (list) { list.innerHTML = rowsHtmlFn(tepBreakdownSortedRows(rows)); list.scrollTop = 0; }
+    // Updated in place (not re-rendered) so the clicked button stays in the
+    // document and keeps keyboard focus.
+    const btn = pop.querySelector('.tep-breakdown-sort');
+    if (btn) {
+      const az = tepBreakdownSort === 'az';
+      btn.classList.toggle('is-on', az);
+      btn.setAttribute('aria-pressed', String(az));
+      btn.title = az ? 'Sorted A to Z. Click to sort by health again (worst first).' : 'Sort A to Z. Click again to go back to health (worst first).';
+    }
+    if (pop._tepAgentsByTest) tepMarkBreakdownRowAgentBadges(pop, pop._tepAgentsByTest);
+    tepSyncTraceChecks();
+    pop.scrollTop = 0;
+  }
+  /** Place a breakdown list over its own card - top edges level - rather than
+   *  hanging below it, so the map keeps that much more room. CONFIRMED via
+   *  user request. Clamped to the viewport. */
+  function tepPlaceBreakdownOverCard(pop, anchorEl) {
+    // The anchor is the tile's body; the card is the whole widget around it
+    // (title row included). Cover all of it: same top and left, never narrower.
+    const card = (anchorEl.closest && anchorEl.closest('.tep-dash-widget')) || anchorEl;
+    const rect = card.getBoundingClientRect();
+    pop.style.minWidth = Math.round(rect.width) + 'px';
+    const popRect = pop.getBoundingClientRect();
+    let top = rect.top, left = rect.left;
+    const maxLeft = window.innerWidth - popRect.width - 8;
+    if (left > maxLeft) left = Math.max(8, maxLeft);
+    if (top + popRect.height > window.innerHeight - 8) top = Math.max(8, window.innerHeight - popRect.height - 8);
+    pop.style.top = top + 'px';
+    pop.style.left = left + 'px';
+  }
+
   function tepSaasBreakdownRowsHtml(rows) {
     return rows.map((r) => {
       const p = Math.max(0, Math.min(100, Number(r.value) || 0));
@@ -37119,7 +37287,7 @@
       // see tepMarkBreakdownRowAgentBadges). Enterprise HTTP tests resolve via
       // the same path-vis graph.
       const traceDs = `data-test-name="${tepEscapeHtmlText(r.title || '')}" data-test-score="${p.toFixed(1)}" data-test-scorelabel="Availability" data-test-unit="%"${r.isEndpoint ? ` data-endpoint="1" data-round="${tepEscapeHtmlText(String(r.round != null ? r.round : ''))}"` : ''}`;
-      return `<${url ? 'a' : 'div'} class="tep-saas-breakdown-row"${hrefAttr}>${tepTraceCheckHtml(r.testId, traceDs)}<span class="tep-saas-breakdown-title">${tepEscapeHtmlText(r.title)}${epBadge}</span><b style="color:${c.fill}">${p.toFixed(1)}%</b></${url ? 'a' : 'div'}>`;
+      return `<${url ? 'a' : 'div'} class="tep-saas-breakdown-row"${hrefAttr}>${tepTraceCheckHtml(r.testId, traceDs)}<span class="tep-saas-breakdown-title">${tepEscapeHtmlText(r.title)}${r.isShared ? TEP_SHARED_BADGE_HTML : ''}${epBadge}</span><b style="color:${c.fill}">${p.toFixed(1)}%</b></${url ? 'a' : 'div'}>`;
     }).join('');
   }
   /** Toggle the "what's behind this average" breakdown for the SaaS Health
@@ -37149,7 +37317,7 @@
     // Fullscreen-widgets-only popover (see toggleSaasBreakdownPopover's
     // caller) — always dark, same as the map it's anchored to (tep-fs-pop).
     pop.className = 'tep-saas-breakdown-pop tep-saas-breakdown-pop--wide tep-fs-pop';
-    const rowsHtml = tepSaasBreakdownRowsHtml(rows);
+    const rowsHtml = tepSaasBreakdownRowsHtml(tepBreakdownSortedRows(rows));
     const headTitle = epCount ? 'Tests behind this average' : 'HTTP tests behind this average';
     pop.innerHTML = `<div class="tep-saas-breakdown-head"><span class="tep-breakdown-title">${headTitle}</span><span class="tep-breakdown-focus" aria-hidden="true"></span>`
       + '<span class="tep-saas-breakdown-hint">hover to highlight agents · click a row to open the test · tick to keep its trace on the map</span></div>'
@@ -37157,6 +37325,7 @@
       + '<div class="tep-breakdown-foot">'
       + '<button type="button" class="tep-breakdown-clear" title="Untick every test and remove its trace from the map" hidden>Clear selections</button>'
       + '<button type="button" class="tep-breakdown-collapse" title="Collapse this list" aria-label="Collapse this list"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>'
+      + tepBreakdownSortBtnHtml()
       + '</div>';
     // Mounted on <html>, not <body> — same reason as the rest of this panel's
     // floating chrome (toggle button, fullscreen overlay, etc.): body is
@@ -37182,6 +37351,11 @@
         tepBreakdownClearSelections();
         return;
       }
+      if (e.target.closest('.tep-breakdown-sort')) {
+        e.preventDefault(); e.stopPropagation();
+        tepBreakdownToggleSort(pop, rows, tepSaasBreakdownRowsHtml);
+        return;
+      }
       if (e.target.closest('.tep-breakdown-collapse')) {
         e.preventDefault(); e.stopPropagation();
         tepBreakdownSetFocus(pop); pop.classList.add('tep-breakdown-min');
@@ -37190,14 +37364,7 @@
       if (e.target.closest('.tep-saas-breakdown-head')) { tepBreakdownSetFocus(pop); pop.classList.toggle('tep-breakdown-min'); }
     });
     tepWireBreakdownRows(pop, () => byTestAgentIds, tepFetchHttpAgentsByTest);
-    const rect = anchorEl.getBoundingClientRect();
-    const popRect = pop.getBoundingClientRect();
-    let top = rect.bottom + 6, left = rect.left;
-    const maxLeft = window.innerWidth - popRect.width - 8;
-    if (left > maxLeft) left = Math.max(8, maxLeft);
-    if (top + popRect.height > window.innerHeight - 8) top = Math.max(8, rect.top - popRect.height - 6);
-    pop.style.top = top + 'px';
-    pop.style.left = left + 'px';
+    tepPlaceBreakdownOverCard(pop, anchorEl);
     setTimeout(() => {
       document.addEventListener('click', tepSaasPopoverOutsideClick, true);
       document.addEventListener('keydown', tepSaasPopoverEscHandler, true);
@@ -37475,7 +37642,7 @@
       // timing metric + path-vis layer (data-onewaynet flags them so the
       // handler hits the right endpoints).
       const traceDs = `data-test-name="${tepEscapeHtmlText(r.title || '')}" data-test-score="${tepEscapeHtmlText(String(r.score))}" data-test-scorelabel="Health"${detail ? ` data-test-detail="${tepEscapeHtmlText(detail)}"` : ''}${r.isOneWayNet ? ' data-onewaynet="1"' : ''}${r.isEndpoint ? ` data-endpoint="1" data-round="${tepEscapeHtmlText(String(r.round != null ? r.round : ''))}"` : ''}`;
-      return `<${url ? 'a' : 'div'} class="tep-saas-breakdown-row"${hrefAttr}>${tepTraceCheckHtml(r.testId, traceDs)}<span class="tep-saas-breakdown-title">${tepEscapeHtmlText(r.title)}${detail ? ` <span style="color:var(--tep-slate-500);font-weight:400;">(${tepEscapeHtmlText(detail)})</span>` : ''}${epBadge}</span><b style="color:${c.fill}">${r.score}</b></${url ? 'a' : 'div'}>`;
+      return `<${url ? 'a' : 'div'} class="tep-saas-breakdown-row"${hrefAttr}>${tepTraceCheckHtml(r.testId, traceDs)}<span class="tep-saas-breakdown-title">${tepEscapeHtmlText(r.title)}${r.isShared ? TEP_SHARED_BADGE_HTML : ''}${detail ? ` <span style="color:var(--tep-slate-500);font-weight:400;">(${tepEscapeHtmlText(detail)})</span>` : ''}${epBadge}</span><b style="color:${c.fill}">${r.score}</b></${url ? 'a' : 'div'}>`;
     }).join('');
   }
   /** Drop whatever map highlight a breakdown row's hover left behind. The
@@ -37592,7 +37759,7 @@
     const pop = document.createElement('div');
     // Fullscreen-widgets-only popover — always dark (see tep-fs-pop).
     pop.className = 'tep-saas-breakdown-pop tep-saas-breakdown-pop--wide tep-fs-pop';
-    const rowsHtml = tepNetworkBreakdownRowsHtml(rows);
+    const rowsHtml = tepNetworkBreakdownRowsHtml(tepBreakdownSortedRows(rows));
     const headTitle = epCount ? 'Tests behind this average' : 'Network tests behind this average';
     pop.innerHTML = `<div class="tep-saas-breakdown-head"><span class="tep-breakdown-title">${headTitle}</span><span class="tep-breakdown-focus" aria-hidden="true"></span>`
       + '<span class="tep-saas-breakdown-hint">hover to highlight agents · click a row to open the test · tick to keep its trace on the map</span></div>'
@@ -37600,6 +37767,7 @@
       + '<div class="tep-breakdown-foot">'
       + '<button type="button" class="tep-breakdown-clear" title="Untick every test and remove its trace from the map" hidden>Clear selections</button>'
       + '<button type="button" class="tep-breakdown-collapse" title="Collapse this list" aria-label="Collapse this list"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>'
+      + tepBreakdownSortBtnHtml()
       + '</div>';
     document.documentElement.appendChild(pop);
     tepNetworkPopoverEl = pop;
@@ -37621,6 +37789,11 @@
         tepBreakdownClearSelections();
         return;
       }
+      if (e.target.closest('.tep-breakdown-sort')) {
+        e.preventDefault(); e.stopPropagation();
+        tepBreakdownToggleSort(pop, rows, tepNetworkBreakdownRowsHtml);
+        return;
+      }
       if (e.target.closest('.tep-breakdown-collapse')) {
         e.preventDefault(); e.stopPropagation();
         tepBreakdownSetFocus(pop); pop.classList.add('tep-breakdown-min');
@@ -37629,14 +37802,7 @@
       if (e.target.closest('.tep-saas-breakdown-head')) { tepBreakdownSetFocus(pop); pop.classList.toggle('tep-breakdown-min'); }
     });
     tepWireBreakdownRows(pop, () => byTestAgentIds, tepFetchNetworkAgentsByTest);
-    const rect = anchorEl.getBoundingClientRect();
-    const popRect = pop.getBoundingClientRect();
-    let top = rect.bottom + 6, left = rect.left;
-    const maxLeft = window.innerWidth - popRect.width - 8;
-    if (left > maxLeft) left = Math.max(8, maxLeft);
-    if (top + popRect.height > window.innerHeight - 8) top = Math.max(8, rect.top - popRect.height - 6);
-    pop.style.top = top + 'px';
-    pop.style.left = left + 'px';
+    tepPlaceBreakdownOverCard(pop, anchorEl);
     setTimeout(() => {
       document.addEventListener('click', tepNetworkPopoverOutsideClick, true);
       document.addEventListener('keydown', tepNetworkPopoverEscHandler, true);
@@ -38565,9 +38731,12 @@
     tepNetworkBreakdownData = null;
     netEl.className = '';
     try {
-      const fetched = await tepFetchAllNetworkHealth(force);
+      const [fetched, sharedIds] = await Promise.all([
+        tepFetchAllNetworkHealth(force),
+        tepLoadSharedTestIds(false).catch(() => null),
+      ]);
       if (fetched && fetched.count) {
-        tepNetworkBreakdownData = { rows: fetched.breakdown, epCount: fetched.epCount };
+        tepNetworkBreakdownData = { rows: tepMarkSharedRows(fetched.breakdown, sharedIds), epCount: fetched.epCount };
         const score = Math.round((1 - fetched.avgSev) * 100);
         // Cached NAS-agents map (the health fetch just pulled the same raw) —
         // lets the label split Enterprise vs Cloud on the dashboard, where
@@ -38611,9 +38780,12 @@
     tepSaasBreakdownData = null;
     saasEl.className = '';
     try {
-      const fetched = await tepFetchAllHttpAvailability(force);
+      const [fetched, sharedIds] = await Promise.all([
+        tepFetchAllHttpAvailability(force),
+        tepLoadSharedTestIds(false).catch(() => null),
+      ]);
       if (fetched && fetched.count) {
-        tepSaasBreakdownData = { rows: fetched.breakdown, epCount: fetched.epCount };
+        tepSaasBreakdownData = { rows: tepMarkSharedRows(fetched.breakdown, sharedIds), epCount: fetched.epCount };
         // Cached HTTP-agents map — same purpose as the Network side: split
         // Enterprise vs Cloud in the label on the dashboard. Unforced so it's
         // always a cache hit off the raw the widget fetch above just pulled.
@@ -38934,6 +39106,12 @@
   // clicks up there, so TE's own UI is never obstructed.
   function dashFullTopBarHandler(e) {
     if (e.target && e.target.closest && e.target.closest('.tep-apn-overlay, .tep-confirm-overlay')) return;
+    // Our own floating lists (.tep-fs-pop: the SaaS / Network breakdowns and
+    // friends) mount on <html>, outside the overlay, so the overlay check
+    // below misses them - and a keyboard-pressed button there (Enter/Space)
+    // fires a click at clientY 0, which read as a title-bar click and closed
+    // the whole map. They are never TE's menus.
+    if (e.target && e.target.closest && e.target.closest('.tep-fs-pop')) return;
     // CONFIRMED via user report (Firefox only): picking an option from a
     // native <select> — e.g. the Data Window dropdown — can fire a click on
     // document whose clientY doesn't reflect where the user actually
