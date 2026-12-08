@@ -47,7 +47,7 @@
       return;
     }
   }
-  const TEP_VERSION = '4.42';
+  const TEP_VERSION = '4.43';
   // If a panel from this exact build is already injected, toggle its visibility.
   // If a panel from an older build is still on the page (user re-installed the
   // bookmarklet without refreshing the tab), tear it down so the new code can
@@ -2233,14 +2233,22 @@
     .tep-testdest-hop--bottle .tep-testdest-hop-dot {
       width: 10px; height: 10px; border-radius: 2px; transform: rotate(45deg);
       background: linear-gradient(135deg, #fbbf24, #f97316); border-color: #fff7ed;
-      box-shadow: 0 0 0 1px rgba(180,83,9,.6), 0 0 7px rgba(251,146,60,.9);
-      animation: tep-testdest-bottle-pulse 1.8s ease-in-out infinite;
+      box-shadow: 0 0 0 1px rgba(180,83,9,.6), 0 0 6px rgba(251,146,60,.75);
+      position: relative;
     }
-    @keyframes tep-testdest-bottle-pulse {
-      0%, 100% { box-shadow: 0 0 0 1px rgba(180,83,9,.6), 0 0 6px rgba(251,146,60,.75); }
-      50% { box-shadow: 0 0 0 1px rgba(180,83,9,.7), 0 0 11px rgba(251,146,60,1); }
+    /* The pulse animates OPACITY on a halo layer, not box-shadow on the dot.
+       A box-shadow keyframe repaints the diamond every frame - and with it the
+       blurred trace glows underneath - where an opacity animation runs on the
+       compositor and paints nothing. Same look: the halo swells the glow from
+       6px to about 11px and back. CONFIRMED via user report (GPU lag). */
+    .tep-testdest-hop--bottle .tep-testdest-hop-dot::after {
+      content: ''; position: absolute; inset: -1.5px; border-radius: inherit;
+      box-shadow: 0 0 11px rgba(251,146,60,1);
+      opacity: 0; animation: tep-testdest-bottle-pulse 1.8s ease-in-out infinite;
     }
-    .tep-testdest-hop--bottle:hover .tep-testdest-hop-dot { animation-play-state: paused; }
+    @keyframes tep-testdest-bottle-pulse { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+    .tep-testdest-hop--bottle:hover .tep-testdest-hop-dot::after { animation-play-state: paused; }
+    @media (prefers-reduced-motion: reduce) { .tep-testdest-hop--bottle .tep-testdest-hop-dot::after { animation: none; } }
     /* Loss node — a hop dropping packets. Red diamond + "N%" label, distinct
        from the amber latency bottleneck. */
     /* Loss node — a plain, static RED RING (no blink/strobe), distinct from the
@@ -3375,6 +3383,19 @@
     .tep-dashmap-watpop .wp-loc { flex: 0 0 34px; display: grid; place-items: center; border-radius: 8px; cursor: pointer;
       color: var(--tep-slate-400); background: transparent; border: 1px solid transparent; }
     .tep-dashmap-watpop .wp-loc:hover, .tep-dashmap-watpop .wp-loc:focus-visible { color: var(--tep-slate-100); background: rgba(148,163,184,.14); border-color: var(--tep-slate-600); outline: none; }
+    /* SSID sections. The header names the network; its testing APs follow. */
+    .tep-dashmap-watpop .wp-sec { display: flex; flex-direction: column; gap: 2px; }
+    .tep-dashmap-watpop .wp-sec + .wp-sec { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--tep-slate-800); }
+    .tep-dashmap-watpop .wp-grp { display: flex; align-items: center; gap: 7px; padding: 4px 9px 3px; color: #4ade80; }
+    .tep-dashmap-watpop .wp-grp-nm { flex: 1 1 auto; min-width: 0; font-size: 12px; font-weight: 800; color: var(--tep-slate-100); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tep-dashmap-watpop .wp-grp-n { flex: 0 0 auto; font-size: 10px; font-weight: 700; color: #86efac; background: rgba(34,197,94,.12); border-radius: 999px; padding: 1px 7px; }
+    .tep-dashmap-watpop .wp-grp.is-hidden-ssid .wp-grp-nm { font-style: italic; color: var(--tep-slate-300); }
+    .tep-dashmap-watpop .wp-grp.is-muted { color: var(--tep-slate-500); }
+    .tep-dashmap-watpop .wp-grp.is-muted .wp-grp-nm { font-weight: 700; color: var(--tep-slate-400); }
+    .tep-dashmap-watpop .wp-grp.is-muted .wp-grp-n { color: var(--tep-slate-400); background: rgba(148,163,184,.12); }
+    .tep-dashmap-watpop .wp-sec .wp-row { padding-left: 12px; }
+    .tep-dashmap-watpop .wp-reading { display: flex; align-items: center; gap: 8px; padding: 6px 9px 8px; font-size: 11px; color: var(--tep-slate-400); }
+    .tep-dashmap-watpop .wp-spin, .tep-rf-ssid-menu .sm-spin { flex: 0 0 auto; width: 11px; height: 11px; border-radius: 50%; border: 2px solid rgba(74,222,128,.25); border-top-color: #4ade80; animation: tep-spin .8s linear infinite; }
     .tep-dashmap-watpop .wp-none { padding: 14px 13px 16px; font-size: 11.5px; line-height: 1.55; color: var(--tep-slate-400); }
     .tep-dashmap-watpop .wp-none b { display: block; margin-bottom: 4px; color: var(--tep-slate-100); font-weight: 700; }
     .tep-dashmap-watpop .wp-ft { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 9px 13px;
@@ -4421,6 +4442,44 @@
     .tep-devtopo-title { font-weight: 800; font-size: var(--rf-stat); color: var(--tdt-ink); letter-spacing: -.01em; }
     .tep-devtopo-title b { color: var(--tdt-ac); font-family: var(--tdt-mono); font-weight: 800; }
     .tep-devtopo-sub { font-size: var(--rf-body); color: var(--tdt-ink3); font-family: var(--tdt-mono); margin-top: 2px; }
+    /* Testing view: the SSID in focus is a pull-down where the title was. */
+    .tep-rf-head-l { min-width: 0; }
+    .tep-rf-ssid-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .tep-rf-ssid-wrap { position: relative; display: inline-flex; }
+    .tep-rf-ssid-pick { display: inline-flex; align-items: center; gap: 7px; margin: 1px 0 1px -9px; padding: 3px 8px 3px 8px; border-radius: 8px; cursor: pointer;
+      font: inherit; font-weight: 800; font-size: var(--rf-stat); letter-spacing: -.01em; color: var(--tdt-ink);
+      background: transparent; border: 1px solid transparent; transition: background .12s ease, border-color .12s ease; }
+    .tep-rf-ssid-pick:hover, .tep-rf-ssid-pick[aria-expanded="true"] { background: var(--tdt-surface); border-color: var(--tdt-line2); }
+    .tep-rf-ssid-pick:focus-visible { outline: 2px solid #4ade80; outline-offset: 2px; }
+    .tep-rf-ssid-pick .sp-wifi { display: inline-flex; color: #4ade80; }
+    .tep-rf-ssid-pick .sp-nm { max-width: 34ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tep-rf-ssid-pick .sp-caret { color: var(--tdt-ink3); transition: transform .15s ease; }
+    .tep-rf-ssid-pick[aria-expanded="true"] .sp-caret { transform: rotate(180deg); }
+    .tep-rf-by { font-size: var(--rf-body); font-weight: 600; color: var(--tdt-ink3); letter-spacing: 0; }
+    .tep-rf-by b { color: var(--tdt-ink2); font-weight: 700; }
+    .tep-rf-ssid-menu { position: absolute; top: calc(100% + 6px); left: -9px; z-index: 40; width: 330px; max-width: min(380px, 80vw);
+      max-height: min(60vh, 460px); overflow-y: auto; padding: 6px; border-radius: 12px; box-sizing: border-box;
+      background: var(--tdt-ground); border: 1px solid rgba(34,197,94,.45);
+      box-shadow: 0 18px 44px -12px rgba(0,0,0,.8), 0 0 0 1px rgba(34,197,94,.1);
+      font-size: var(--rf-body); font-weight: 400; letter-spacing: 0; color: var(--tdt-ink2); scrollbar-width: thin; }
+    .tep-rf-ssid-menu[hidden] { display: none; }
+    .tep-rf-ssid-menu button { display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box; text-align: left; cursor: pointer;
+      padding: 7px 9px; border-radius: 8px; border: 1px solid transparent; background: transparent; font: inherit; color: inherit; }
+    .tep-rf-ssid-menu button:hover, .tep-rf-ssid-menu button:focus-visible { background: rgba(34,197,94,.1); border-color: rgba(34,197,94,.35); outline: none; }
+    .tep-rf-ssid-menu button.is-on { background: rgba(34,197,94,.16); color: #f0fdf4; }
+    .tep-rf-ssid-menu .sm-nm { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tep-rf-ssid-menu .sm-ssid { font-size: var(--rf-title); font-weight: 800; color: var(--tdt-ink); }
+    .tep-rf-ssid-menu .sm-ssid.is-hidden-ssid .sm-nm { font-style: italic; color: var(--tdt-ink3); }
+    .tep-rf-ssid-menu .sm-all { font-weight: 700; color: var(--tdt-ink); }
+    .tep-rf-ssid-menu .sm-ic { display: inline-flex; color: #4ade80; }
+    .tep-rf-ssid-menu .sm-ap { padding-left: 31px; font-weight: 600; }
+    .tep-rf-ssid-menu .sm-dot { flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; background: var(--tdt-ink4); }
+    .tep-rf-ssid-menu .sm-dot.is-on { background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,.2); }
+    .tep-rf-ssid-menu .sm-n { flex: 0 0 auto; font-size: var(--rf-micro); font-weight: 700; color: #86efac; background: rgba(34,197,94,.12); border-radius: 999px; padding: 1px 7px; }
+    .tep-rf-ssid-menu .sm-me { flex: 0 0 auto; font-size: var(--rf-micro); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--tdt-ink4); }
+    .tep-rf-ssid-menu .sm-ck { flex: 0 0 auto; color: #4ade80; font-weight: 800; }
+    .tep-rf-ssid-menu .sm-sec + .sm-sec, .tep-rf-ssid-menu .sm-all + .sm-sec { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--tdt-line2); }
+    .tep-rf-ssid-menu .sm-reading { display: flex; align-items: center; gap: 8px; padding: 8px 9px 4px; font-size: var(--rf-label); color: var(--tdt-ink3); }
     .tep-devtopo-head-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
     .tep-devtopo-summary { display: flex; gap: 6px; }
     .tep-devtopo-stat { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 8px; background: var(--tdt-surface); border: 1px solid var(--tdt-line); font-size: var(--rf-body); font-weight: 700; color: var(--tdt-ink2); }
@@ -5156,6 +5215,84 @@
     .tep-rf-row .r-bar { grid-column: 2 / -1; position: relative; height: 3px; border-radius: 2px; background: var(--tdt-line); }
     .tep-rf-row .r-bar u { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; text-decoration: none; }
     .tep-rf-row .r-bar s { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--tdt-ok); text-decoration: none; }
+    /* ---- The site view: the regular wireless board with the testing view's
+       rail. Same tokens, same blocks; only what is new is styled here. ---- */
+    .tep-ws-rail .tep-rf-detail { display: flex; flex-direction: column; gap: 14px; }
+    .tep-ws-rail .tep-rf-detail:empty { display: none; }
+    .tep-ws-rail .tep-rf-pin .tep-rf-rows { margin-top: 0; }
+    .tep-rf-row .r-nm .r-flag { background: var(--tdt-crit); }
+    /* Board nodes take part in the rail's hover and pin. */
+    .tep-wtopo-ep, .tep-wtopo-ap { transition: opacity .15s ease; }
+    .tep-ws-ap .ap-lb { display: inline-flex; align-items: center; gap: 5px; }
+    .tep-ws-ap .ap-lb .lb-key { width: 8px; height: 8px; border-radius: 2px; flex: 0 0 auto; }
+    .tep-ws-ap .tep-ap-band { margin-top: 3px; font-size: var(--rf-micro); padding: 0 6px; }
+    .tep-ws-ap.is-hot .ap-ic, .tep-ws-ap.is-sel .ap-ic { transform: scale(1.14); }
+    .tep-ws-ap.is-sel .ap-ic { box-shadow: 0 0 0 2px var(--tdt-ground), 0 0 0 4px var(--tdt-ink), 0 0 20px -2px color-mix(in srgb, var(--tdt-ink) 60%, transparent) !important; }
+    .tep-ws-ap.is-sel .ap-lb { border-color: var(--tdt-ink); }
+    .tep-ws-body .tep-wtopo-ep.is-hot, .tep-ws-body .tep-wtopo-ep.is-sel { z-index: 8; }
+    .tep-ws-body .tep-wtopo-ep.is-hot .ep-mk, .tep-ws-body .tep-wtopo-ep.is-sel .ep-mk { transform: scale(1.3);
+      filter: drop-shadow(0 0 8px rgba(255,255,255,.7)) drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
+    .tep-ws-body .tep-wtopo-ep.is-hot .ep-nm, .tep-ws-body .tep-wtopo-ep.is-sel .ep-nm { color: var(--tdt-ink); font-weight: 800; }
+    .tep-ws-body.rf-has-sel .tep-wtopo-ep:not(.is-sel):not(.is-hot):not(.is-rel),
+    .tep-ws-body.rf-has-sel .tep-wtopo-ap:not(.is-sel):not(.is-hot):not(.is-rel) { opacity: .35; }
+    .tep-ws-body.rf-has-q .tep-wtopo-ep:not(.is-q):not(.is-sel),
+    .tep-ws-body.rf-has-q .tep-wtopo-ap:not(.is-q):not(.is-sel) { opacity: .22; }
+    .tep-wtopo-ep .ep-q--dbm { min-width: 22px; }
+    .tep-ws-body .tep-rf-f[data-bssid] { cursor: pointer; border-radius: 6px; }
+    .tep-ws-body .tep-rf-f.is-hot, .tep-ws-body .tep-rf-f.is-sel { background: var(--tdt-surface2); }
+    /* Who was where: the testing view's timeline, one strip per client. */
+    .tep-ws-tl-rows { display: flex; flex-direction: column; gap: 3px; }
+    .tep-ws-tl-row { display: grid; grid-template-columns: minmax(70px, 30%) minmax(0, 1fr); column-gap: 9px; align-items: center;
+      cursor: pointer; border-radius: 4px; outline: none; }
+    .tep-ws-tl-row:focus-visible { box-shadow: 0 0 0 2px var(--tdt-ink); }
+    .tep-ws-tl-row .w-nm { font-size: var(--rf-label); font-weight: 700; color: var(--tdt-ink3);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tep-ws-tl-row:hover .w-nm, .tep-ws-tl-row.is-hot .w-nm, .tep-ws-tl-row.is-sel .w-nm { color: var(--tdt-ink); }
+    .tep-ws-tl-row.is-sel { box-shadow: inset 2px 0 0 var(--tdt-ink); }
+    .tep-ws-tl.tep-rf-tl { height: 18px; }
+    .tep-ws-tl-axrow { cursor: default; }
+    .tep-ws-tl-axrow .tep-rf-tl-ax { margin-top: 3px; }
+    /* The testing view dims every timeline cell but the pointed-at AP's. When
+       the thing pointed at is a CLIENT, its bars stay lit and the other
+       clients' strips step back instead. */
+    .tep-ws-body.ws-hot-c.rf-has-hot .tep-rf-tl-cell:not(.is-hot) u,
+    .tep-ws-body.ws-sel-c.rf-has-sel:not(.rf-has-hot) .tep-rf-tl-cell:not(.is-sel) u { opacity: 1; }
+    .tep-ws-body.ws-hot-c .tep-ws-tl-row:not(.is-hot):not(.tep-ws-tl-axrow),
+    .tep-ws-body.ws-sel-c:not(.rf-has-hot) .tep-ws-tl-row:not(.is-sel):not(.tep-ws-tl-axrow) { opacity: .4; }
+    .tep-ws-body.rf-has-q .tep-ws-tl-row:not(.is-q):not(.tep-ws-tl-axrow) { opacity: .35; }
+    /* The testing APs at this site, by SSID, and the switch that puts them
+       on the board. Green is the colour that means "testing AP" everywhere. */
+    .tep-ws-wat-rows { display: flex; flex-direction: column; gap: 1px; background: var(--tdt-line);
+      border: 1px solid var(--tdt-line); border-radius: 8px; overflow: hidden; }
+    .tep-ws-wat-row { display: flex; align-items: center; gap: 9px; padding: 8px 10px; cursor: pointer; text-align: left;
+      font: inherit; color: var(--tdt-ink); background: var(--tdt-ground2); border: 0; }
+    .tep-ws-wat-row:hover, .tep-ws-wat-row:focus-visible { background: var(--tdt-surface2); outline: none; }
+    .tep-ws-wat-row .ww-ic { flex: 0 0 auto; display: inline-flex; color: #4ade80; }
+    .tep-ws-wat-row .ww-tx { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+    .tep-ws-wat-row .ww-tx b { font-size: var(--rf-body); font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tep-ws-wat-row .ww-tx i { font-style: normal; font-size: var(--rf-label); color: var(--tdt-ink3);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tep-ws-wat-row .ww-n { flex: 0 0 auto; font-size: var(--rf-label); font-weight: 800; color: #4ade80; white-space: nowrap; }
+    .tep-ws-wat-row .ww-go { flex: 0 0 auto; color: var(--tdt-ink4); }
+    .tep-ws-wat-row:hover .ww-go { color: var(--tdt-ink); }
+    .tep-ws-switch { position: relative; display: flex; align-items: center; gap: 9px; margin-top: 11px; cursor: pointer;
+      font-size: var(--rf-body); font-weight: 600; color: var(--tdt-ink2); user-select: none; }
+    .tep-ws-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+    .tep-ws-switch .sw-tr { position: relative; flex: 0 0 auto; width: 30px; height: 17px; border-radius: 999px;
+      background: var(--tdt-line2); transition: background .15s ease; }
+    .tep-ws-switch .sw-tr i { position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%;
+      background: var(--tdt-ink); transition: transform .15s ease; }
+    .tep-ws-switch input:checked + .sw-tr { background: #22c55e; }
+    .tep-ws-switch input:checked + .sw-tr i { transform: translateX(13px); }
+    .tep-ws-switch input:focus-visible + .sw-tr { outline: 2px solid #4ade80; outline-offset: 2px; }
+    @media (prefers-reduced-motion: reduce) { .tep-ws-switch .sw-tr, .tep-ws-switch .sw-tr i { transition: none; } }
+    /* A pinned access point's radios. */
+    .tep-ws-radios { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+    .tep-ws-radio { display: flex; align-items: center; gap: 7px; font-size: var(--rf-label); color: var(--tdt-ink3); }
+    .tep-ws-radio .tep-ap-band { flex: 0 0 auto; font-size: var(--rf-micro); padding: 0 6px; }
+    .tep-ws-radio .wr-m { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tdt-ink2); }
+    .tep-ws-radio .wr-mac { flex: 0 0 auto; font-family: var(--rf-addr); font-size: var(--rf-micro); color: var(--tdt-ink4); }
+    .tep-ws-subhd { margin: 12px 0 7px; }
     .tep-rf-cardhint { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--tdt-line);
       font-size: var(--rf-micro); color: var(--tdt-ink4); }
     .tep-rf-hd-act { margin-left: 8px; padding: 2px 8px; border-radius: 5px; cursor: pointer; font: inherit; font-size: var(--rf-micro);
@@ -20583,22 +20720,113 @@
       return (ao - bo) || String(a.name || '').localeCompare(String(b.name || ''));
     });
   }
+  /* ── Testing APs by SSID ──────────────────────────────────────────────────
+   *  The green list, and the network pull-down in the testing view, are
+   *  organised by the SSID each testing AP tests rather than by AP. CONFIRMED
+   *  via user request. An AP that tests several networks is listed under each.
+   *
+   *  The roster does not say which SSIDs an AP tests; only its test rounds do.
+   *  So the first time the list (or the pull-down) is opened, ONE poll reads
+   *  the first-read window (TEP_EP_WIRELESS_FIRST_MIN minutes) for every
+   *  testing AP at once - a request per minute, whatever the number of APs.
+   *  Those rounds land in the round store, so opening any one AP's view
+   *  afterwards pulls next to nothing. Any view that is opened also feeds the
+   *  index from its own record. */
+  const TEP_WAT_SSID_TTL_MS = 5 * 60 * 1000;
+  let tepWatSsidIdx = null;        // { ts, byAgent: Map<agentId, [{ ssid, lastAgo, rounds }]> }
+  let tepWatSsidInflight = null;
+  /** The SSIDs a testing AP's record shows, most recently tested first.
+   *  ssid '' = a hidden network. */
+  function tepWatSsidsOfRec(rec) {
+    if (!rec || !rec.roam || typeof rec.roam.values !== 'function' || !rec.roam.size) return [];
+    const by = new Map();
+    for (const r of rec.roam.values()) {
+      if (!r) continue;
+      const k = r.ssid || '';
+      const e = by.get(k) || { ssid: k, lastAgo: null, rounds: 0 };
+      e.rounds += r.count || 0;
+      by.set(k, e);
+    }
+    const bh = Array.isArray(rec.bssidHistory) ? rec.bssidHistory : [];
+    for (let i = 0; i < bh.length; i++) {
+      const r = bh[i] && rec.roam.get(bh[i]);
+      if (!r) continue;
+      const e = by.get(r.ssid || '');
+      if (e && e.lastAgo == null) e.lastAgo = i;
+    }
+    return [...by.values()].sort((a, b) => ((a.lastAgo == null ? 1e9 : a.lastAgo) - (b.lastAgo == null ? 1e9 : b.lastAgo)) || (b.rounds - a.rounds));
+  }
+  function tepWatSsidLabel(ssid) { return ssid ? String(ssid) : 'Hidden SSID'; }
+  function tepWatWifiSvg(px) {
+    return '<svg viewBox="0 0 24 24" width="' + (px || 14) + '" height="' + (px || 14) + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 9a14 14 0 0 1 19 0"/><path d="M5.5 12.5a9.5 9.5 0 0 1 13 0"/><path d="M8.6 16a5 5 0 0 1 6.8 0"/><circle cx="12" cy="19.3" r="1.1" fill="currentColor" stroke="none"/></svg>';
+  }
+  /** Record what one testing AP's rounds say it tests. */
+  function tepWatSsidNote(agentId, rec) {
+    if (agentId == null) return;
+    if (!tepWatSsidIdx) tepWatSsidIdx = { ts: 0, byAgent: new Map() };
+    tepWatSsidIdx.byAgent.set(String(agentId), tepWatSsidsOfRec(rec));
+  }
+  function tepWatSsidFresh() { return !!(tepWatSsidIdx && tepWatSsidIdx.ts && (Date.now() - tepWatSsidIdx.ts) < TEP_WAT_SSID_TTL_MS); }
+  /** Read the first-read window for every testing AP at once and index their
+   *  SSIDs. Resolves to the index; never rejects. */
+  function tepWatSsidSurvey(force) {
+    if (!force && tepWatSsidFresh()) return Promise.resolve(tepWatSsidIdx);
+    if (tepWatSsidInflight) return tepWatSsidInflight;
+    const ids = tepWatAgents().map((a) => String(a.id));
+    if (!ids.length) return Promise.resolve(tepWatSsidIdx);
+    tepWatSsidInflight = tepFetchEndpointWirelessMap(false, null, { scope: new Set(ids), depth: 'sketch' })
+      .then((cache) => {
+        const map = cache && cache.byMachineId;
+        for (const id of ids) tepWatSsidNote(id, map ? map.get(id) : null);
+        tepWatSsidIdx.ts = Date.now();
+        const n = new Set([].concat(...[...tepWatSsidIdx.byAgent.values()].map((l) => l.map((e) => e.ssid)))).size;
+        log('Wireless Active Testing: ' + ids.length + ' testing AP' + (ids.length === 1 ? '' : 's') + ' across ' + n + ' SSID' + (n === 1 ? '' : 's') + '.', 'tep-log-info');
+        return tepWatSsidIdx;
+      })
+      .catch((e) => { log('Wireless Active Testing: could not read which SSIDs the testing APs test (' + (e && e.message) + ').', 'tep-log-info'); return tepWatSsidIdx; })
+      .finally(() => { tepWatSsidInflight = null; });
+    return tepWatSsidInflight;
+  }
+  /** The testing APs grouped by SSID. groups: [{ ssid, agents:[agent] }]
+   *  (most APs first); idle: APs with no rounds in the window; pending: APs
+   *  not read yet. Agent order within a group is tepWatAgents' (live first). */
+  function tepWatSsidGroups(agents) {
+    const list = agents || tepWatAgents();
+    const groups = new Map(), idle = [], pending = [];
+    for (const a of list) {
+      const ent = tepWatSsidIdx && tepWatSsidIdx.byAgent.get(String(a.id));
+      if (!ent) { pending.push(a); continue; }
+      if (!ent.length) { idle.push(a); continue; }
+      for (const e of ent) {
+        if (!groups.has(e.ssid)) groups.set(e.ssid, { ssid: e.ssid, agents: [] });
+        groups.get(e.ssid).agents.push(a);
+      }
+    }
+    const out = [...groups.values()].sort((x, y) => (y.agents.length - x.agents.length)
+      || (x.ssid === '' ? 1 : 0) - (y.ssid === '' ? 1 : 0) || x.ssid.localeCompare(y.ssid, undefined, { sensitivity: 'base', numeric: true }));
+    return { groups: out, idle, pending };
+  }
   function tepDashMapWatPopHtml() {
     const esc = (v) => tepEscapeHtmlText(String(v == null ? '' : v)).replace(/"/g, '&quot;');
     const list = tepWatAgents();
+    const g = list.length ? tepWatSsidGroups(list) : { groups: [], idle: [], pending: [] };
+    const reading = !!tepWatSsidInflight || (g.pending.length > 0 && list.length > 0);
+    const nNet = g.groups.length;
     const head = '<div class="wp-hd">' + tepWatIconSvg(14) + '<span>Wireless Active Testing</span>'
-      + '<b>' + (list.length ? list.length + ' access point' + (list.length === 1 ? '' : 's') : '') + '</b></div>';
+      + '<b>' + (list.length ? (nNet ? nNet + ' SSID' + (nNet === 1 ? '' : 's') + ' \u00b7 ' : '') + list.length + ' AP' + (list.length === 1 ? '' : 's') : '') + '</b></div>';
     if (!list.length) {
       return head + '<div class="wp-none">' + (tepEpRosterLoadedOnce
         ? '<b>No testing access points in this account group.</b>A testing AP is a Cisco access point running the Endpoint Agent - it shows in the agent list with the platform "Cisco Wireless".'
         : '<b>Loading the endpoint agents\u2026</b>The list fills in as soon as the roster arrives.') + '</div>' + tepDashMapWatFootHtml();
     }
     const pin = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-10.5a6.5 6.5 0 0 1 13 0C18.500 15.400 12 21 12 21z"/><circle cx="12" cy="10.500" r="2.300"/></svg>';
-    return head + '<div class="wp-list">' + list.map((a) => {
+    const row = (a, ssid) => {
       const on = !!(a.lastSeenMs && (Date.now() - a.lastSeenMs) < TEP_WAT_ONLINE_MS);
       const sub = [a.location || '', a.lastSeenMs ? 'seen ' + epRelativeTime(a.lastSeenMs) : ''].filter(Boolean).join(' \u00b7 ');
+      const ssidAttr = ssid != null ? ' data-wat-ssid="' + esc(ssid) + '"' : '';
+      const what = ssid != null ? ' on ' + esc(tepWatSsidLabel(ssid)) : '';
       return '<div class="wp-row">'
-        + '<button type="button" class="wp-go" data-wat-agent="' + esc(a.id) + '" title="Open Wireless Active Testing for ' + esc(a.name) + '">'
+        + '<button type="button" class="wp-go" data-wat-agent="' + esc(a.id) + '"' + ssidAttr + ' title="Open Wireless Active Testing for ' + esc(a.name) + what + '">'
         + '<i class="wp-dot' + (on ? ' is-on' : '') + '" title="' + (on ? 'Seen in the last hour' : 'Not seen in the last hour') + '"></i>'
         + '<span class="wp-tx"><span class="wp-nm">' + esc(a.name || a.id) + '</span>'
         + (sub ? '<span class="wp-sub">' + esc(sub) + '</span>' : '')
@@ -20606,7 +20834,16 @@
         + '<span class="wp-arr" aria-hidden="true">\u203a</span></button>'
         + '<button type="button" class="wp-loc" data-wat-locate="' + esc(a.id) + '" title="Show on the map" aria-label="Show ' + esc(a.name) + ' on the map">' + pin + '</button>'
         + '</div>';
-    }).join('') + '</div>' + tepDashMapWatFootHtml();
+    };
+    const grp = (label, n, cls, ic) => '<div class="wp-grp' + (cls ? ' ' + cls : '') + '">' + ic
+      + '<span class="wp-grp-nm">' + esc(label) + '</span>'
+      + (n != null ? '<span class="wp-grp-n">' + n + ' AP' + (n === 1 ? '' : 's') + '</span>' : '') + '</div>';
+    let body = '';
+    if (reading) body += '<div class="wp-reading"><i class="wp-spin" aria-hidden="true"></i>Finding the SSIDs each AP tests\u2026 (the last ' + tepWirelessWindowLabel(TEP_EP_WIRELESS_FIRST_MIN) + ')</div>';
+    for (const gr of g.groups) body += '<div class="wp-sec">' + grp(tepWatSsidLabel(gr.ssid), gr.agents.length, gr.ssid ? '' : 'is-hidden-ssid', tepWatWifiSvg(14)) + gr.agents.map((a) => row(a, gr.ssid)).join('') + '</div>';
+    if (g.pending.length) body += '<div class="wp-sec">' + grp(reading ? 'Checking\u2026' : 'SSID not read yet', g.pending.length, 'is-muted', tepWatWifiSvg(14)) + g.pending.map((a) => row(a, null)).join('') + '</div>';
+    if (g.idle.length) body += '<div class="wp-sec">' + grp('No test rounds in the last ' + tepWirelessWindowLabel(TEP_EP_WIRELESS_FIRST_MIN), g.idle.length, 'is-muted', tepWatWifiSvg(14)) + g.idle.map((a) => row(a, null)).join('') + '</div>';
+    return head + '<div class="wp-list">' + body + '</div>' + tepDashMapWatFootHtml();
   }
   /** Footer of the map's testing-AP list: the way in to AP names. */
   function tepDashMapWatFootHtml() {
@@ -20644,6 +20881,12 @@
       pop.innerHTML = tepDashMapWatPopHtml();
       pop.hidden = false;
       btn.setAttribute('aria-expanded', 'true');
+      // Group by SSID: read which networks the APs test (once per few minutes).
+      if (!tepWatSsidFresh() && tepWatAgents().length) {
+        const p = tepWatSsidSurvey(false);
+        pop.innerHTML = tepDashMapWatPopHtml();   // shows the reading line
+        p.then(() => tepDashMapWatSync());
+      }
     });
     pop.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -20655,7 +20898,11 @@
         return;
       }
       const go = e.target.closest('[data-wat-agent]');
-      if (go) { tepDashMapWatClose(); tepOpenWatForAgent(go.getAttribute('data-wat-agent')); }
+      if (go) {
+        tepDashMapWatClose();
+        const ss = go.hasAttribute('data-wat-ssid') ? go.getAttribute('data-wat-ssid') : null;
+        tepOpenWatForAgent(go.getAttribute('data-wat-agent'), ss != null ? { ssid: ss } : null);
+      }
     });
     // A click anywhere else on the map puts the list away.
     ov.addEventListener('click', () => { tepDashMapWatClose(); });
@@ -26621,13 +26868,16 @@
   }
   /** ssidFilter: null for everything in scope, or a Set of SSID names.
    *  seen: the layout's running record of every node that has been on the
-   *  board, so nothing can drop off it. */
-  function tepBuildWirelessTopo(scopeIds, ssidFilter, seen) {
+   *  board, so nothing can drop off it.
+   *  keep: optional (rec) => bool; a record it refuses is not on the board at
+   *  all (the site view leaves testing APs off unless asked). */
+  function tepBuildWirelessTopo(scopeIds, ssidFilter, seen, keep) {
     const wl = tepEpWirelessCache;
     const recs = [];
     if (wl && wl.byMachineId) {
       for (const r of wl.byMachineId.values()) {
         if (scopeIds && scopeIds.size && !scopeIds.has(r.machineId)) continue;
+        if (keep && !keep(r)) continue;
         recs.push(r);
       }
     }
@@ -26650,7 +26900,7 @@
       // earlier SSID off the board with it - and if it had been that SSID's
       // only client, the whole node vanished mid-load, which is the jumping.
       // rec.roam already holds the lot. CONFIRMED via user request.
-      const roam = r.roam instanceof Map ? r.roam : null;
+      const roam = r.roam && typeof r.roam.values === 'function' ? r.roam : null;
       const pairs = [];
       if (roam && roam.size) {
         for (const rp of roam.values()) {
@@ -27239,7 +27489,16 @@
     if (!stage) { stage = document.createElement('div'); stage.className = 'tep-devtopo-stage'; canvas.appendChild(stage); }
     const esc = tepEscapeHtmlText;
     const macFmt = (h) => h ? h.match(/../g).join(':') : '';
-    if (!model || !model.clientCount) { stage.innerHTML = '<div class="tep-devtopo-empty">No wireless clients found at this site in the last several minutes.</div>'; return; }
+    // The site view's body, when the board sits in one: hovering and clicking
+    // a node then light and pin it in the rail instead of leaving the panel.
+    const wsBody = canvas.closest ? canvas.closest('.tep-ws-body') : null;
+    const ws = wsBody && wsBody._tepWs ? wsBody : null;
+    if (!model || !model.clientCount) {
+      const nt = model && model.hiddenTesters ? model.hiddenTesters : 0;
+      stage.innerHTML = '<div class="tep-devtopo-empty">No Wi-Fi clients at this site in the last ' + tepWirelessWindowPhrase() + '.'
+        + (nt ? ' Its ' + nt + ' testing AP' + (nt === 1 ? ' is' : 's are') + ' listed on the right.' : '') + '</div>';
+      return;
+    }
     const search = (tepWtopoSearch || '').trim().toLowerCase();
     const matchClient = (c) => !search || String(c.name || '').toLowerCase().indexOf(search) >= 0;
     const matchSsid = (ss) => !!search && String(ss || '').toLowerCase().indexOf(search) >= 0;
@@ -27443,7 +27702,14 @@
         const AX = HX + c.R1 * ct, AY = HY + c.R1 * stt;
         apPos.set(ap, { x: AX, y: AY });
         line(HX, HY, AX, AY, 0.42);
-        const apq = qColor(avgQ(ap.clients));
+        // Rim colour is SIGNAL, on the same dBm ramp the testing view uses,
+        // averaged over the clients on it now.
+        const apDbm = (() => { const v = ap.clients.filter((c) => !c._past).map((c) => tepRfDbm(c)).filter((x) => x != null); return v.length ? v.reduce((a, x) => a + x, 0) / v.length : null; })();
+        const apq = apDbm != null ? tepRfSignalColor(apDbm) : qColor(avgQ(ap.clients));
+        // The AP's key colour: the same one its rows, its timeline cells and
+        // its legend entry carry in the rail.
+        const apKeyCol = TEP_RF_AP_PALETTE[((L.apNum.get(ap.key) || 1) - 1) % TEP_RF_AP_PALETTE.length];
+        const apBands = [...new Set(ap.radios.map((r) => r.band).filter(Boolean))];
         // Generic Wi-Fi pulse: solid concentric rings expanding steadily (linear,
         // no dashes → no spiral) from the AP and fading out — the calm broadcast
         // motif the SSID hub used before, now emanating from the access point.
@@ -27466,14 +27732,22 @@
             svg.appendChild(ring);
           }
         }
-        const apEl = document.createElement('div'); apEl.className = 'tep-wtopo-ap';
-        apEl.title = 'Open Wireless Views filtered to ' + (ap.label || 'this access point');
-        apEl.innerHTML = '<span class="ap-ic" style="color:' + apq + ';box-shadow:0 0 0 3px color-mix(in srgb,' + apq + ' 22%,transparent)">' + tepApBoxIcon()
+        const apEl = document.createElement('div'); apEl.className = 'tep-wtopo-ap' + (ws ? ' tep-ws-ap' : '');
+        const apKeyAttr = 'a:' + ap.key;
+        apEl.setAttribute('data-bssid', apKeyAttr);
+        if (ws) { apEl.setAttribute('role', 'button'); apEl.setAttribute('tabindex', '0'); }
+        apEl.title = ws ? (ap.label || 'Access point') + (ap.name ? ' \u00b7 ' + ap.name : '') : 'Open Wireless Views filtered to ' + (ap.label || 'this access point');
+        apEl.innerHTML = '<span class="ap-ic" style="color:' + apq + ';box-shadow:0 0 0 3px color-mix(in srgb,' + apq + ' 22%,transparent)' + (ws ? ', 0 0 22px -4px color-mix(in srgb,' + apq + ' 70%,transparent)' : '') + '">' + tepApBoxIcon()
           + (ap.clients.length ? '<span class="ap-n">' + ap.clients.length + '</span>' : '') + '</span>'
-          + '<span class="ap-lb">' + esc(ap.label || 'AP') + '</span>';
-        apEl.addEventListener('mouseenter', (ev) => tepDevtopoShowStickyCard(tepWtopoApCardHtml(ap), ev.clientX, ev.clientY));
-        apEl.addEventListener('mouseleave', () => tepDevtopoScheduleHideSticky());
-        apEl.addEventListener('click', (ev) => { ev.stopPropagation(); window.open(tepApWirelessViewUrl(ap.radios.map((r) => r.bssid)), '_blank', 'noopener'); });
+          + '<span class="ap-lb">' + (ws ? '<b class="lb-key" style="background:' + apKeyCol + '"></b>' : '') + esc(ap.label || 'AP') + '</span>'
+          + (ws ? apBands.map((bd) => '<span class="tep-ap-band ' + bandCls(bd) + '">' + esc(bd) + '</span>').join('') : '');
+        apEl.addEventListener('mouseenter', (ev) => { tepDevtopoShowStickyCard(tepWtopoApCardHtml(ap), ev.clientX, ev.clientY); if (ws) tepWsHot(ws, apKeyAttr); });
+        apEl.addEventListener('mouseleave', () => { tepDevtopoScheduleHideSticky(); if (ws) tepWsHot(ws, null); });
+        // In the site view a click PINS the access point in the rail, as it
+        // does in the testing view; the way out to ThousandEyes is a button there.
+        const apPick = (ev) => { ev.stopPropagation(); if (ws) tepWsSelect(ws, apKeyAttr); else window.open(tepApWirelessViewUrl(ap.radios.map((r) => r.bssid)), '_blank', 'noopener'); };
+        apEl.addEventListener('click', apPick);
+        apEl.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); apPick(ev); } });
         place(apEl, AX, AY); stage.appendChild(apEl);
         // Fan the clients across an arc opening AWAY from the hub. The arc widens
         // with client count but is capped so neighbouring APs' fans don't collide.
@@ -27513,6 +27787,10 @@
           // Render each client as a compact map-style endpoint marker (health-
           // filled avatar + signal badge). Name + details live on hover.
           const cc = tepWifiScoreColor(cl.quality);   // same colour fn the map uses
+          // In the site view a client reads in SIGNAL (dBm), coloured on the
+          // testing view's ramp, so the two views speak one scale.
+          const cDbm = ws ? tepRfDbm(cl) : null;
+          if (ws && cDbm != null) cc.fill = tepRfSignalColor(cDbm);
           const cq = cc.fill;
           const roamInfo = tepClientRoamInfo(cl);
           // Search: highlight matches (name or this SSID), dim the rest — never remove.
@@ -27520,7 +27798,13 @@
           const cEl = document.createElement('div'); cEl.className = 'tep-wtopo-ep' + (roamInfo.roaming ? ' tep-wtopo-ep--roam' : '')
             + (isHit ? ' tep-wtopo-ep--hit' : '') + (searchActive && !isHit ? ' tep-wtopo-ep--dim' : '');
           cEl.setAttribute('data-mid', String(cl.machineId));
-          cEl.title = cl.name + (cl.quality != null ? ' · ' + cl.quality + '%' : '') + (roamInfo.roaming ? ' · roaming (' + roamInfo.bssids + ' APs)' : '');
+          const cKey = 'c:' + String(cl.machineId);
+          if (ws) {
+            cEl.setAttribute('data-bssid', cKey);
+            const own = cl.bssid ? 'a:' + tepApKey(cl.bssid) : '';
+            if (own) cEl.setAttribute('data-wsap', own);
+          }
+          cEl.title = cl.name + (ws && cDbm != null ? ' · ' + Math.round(cDbm) + ' dBm' : cl.quality != null ? ' · ' + cl.quality + '%' : '') + (roamInfo.roaming ? ' · roaming (' + roamInfo.bssids + ' APs)' : '');
           // Same marker as the main map: the filled person glyph (health fill +
           // stroke), not a circled avatar — plus a small signal badge + name.
           // A Wireless Active Testing AP is drawn as an AP and ALWAYS carries
@@ -27529,7 +27813,8 @@
           const clWat = tepIsWatRec(cl) || tepIsWatAgent(tepEndpointAgentById(cl.machineId));
           cEl.innerHTML = '<span class="ep-mk"><svg viewBox="0 0 24 24" width="22" height="22">'
             + (clWat ? tepWatMarkerInner(cc.fill, cc.stroke) : tepUserIconInner('style="fill:' + cc.fill + ';stroke:' + cc.stroke + ';stroke-width:2"')) + '</svg>'
-            + (cl.quality != null ? '<span class="ep-q" style="background:' + cq + '">' + cl.quality + '</span>' : '') + '</span>'
+            + (ws && cDbm != null ? '<span class="ep-q ep-q--dbm" style="background:' + cq + '">' + Math.round(cDbm) + '</span>'
+              : cl.quality != null ? '<span class="ep-q" style="background:' + cq + '">' + cl.quality + '</span>' : '') + '</span>'
             + '<span class="ep-nm">' + esc(cl.name) + '</span>'
             + (clWat ? '<span class="ep-pill" title="Wireless Active Testing access point - tested ' + roamInfo.bssids + ' BSSID' + (roamInfo.bssids === 1 ? '' : 's') + ' in the last ' + tepWirelessWindowPhrase() + '. Open its testing view.">Active test</span>'
               : roamInfo.roaming ? '<span class="ep-pill" title="Seen on ' + roamInfo.bssids + ' access points / ' + roamInfo.ssids + ' SSID' + (roamInfo.ssids === 1 ? '' : 's') + ' — open the agent-centric AP view">Roaming</span>' : '');
@@ -27539,16 +27824,21 @@
           cEl.addEventListener('mouseenter', (ev) => {
             for (const pl of roamPaths()) pl.classList.add('tep-wtopo-roamline--hl');
             tepDevtopoShowStickyCard(tepWtopoClientDetailHtml(cl), ev.clientX, ev.clientY);
+            if (ws) tepWsHot(ws, cKey);
           });
           cEl.addEventListener('mouseleave', () => {
             for (const pl of roamPaths()) pl.classList.remove('tep-wtopo-roamline--hl');
             tepDevtopoScheduleHideSticky();
+            if (ws) tepWsHot(ws, null);
           });
           cEl.addEventListener('click', (ev) => {
             ev.stopPropagation();
             // The "active testing" pill opens the agent-centric AP view; the marker
             // body still opens that agent's endpoint view.
-            if (ev.target.closest('.ep-pill')) { tepOpenAgentApView(cl); return; }
+            if (ev.target.closest('.ep-pill')) { tepOpenAgentApView(tepWsFullRec(cl)); return; }
+            // The site view pins the client in its rail; elsewhere the click
+            // still goes to the agent in ThousandEyes.
+            if (ws) { tepWsSelect(ws, cKey); return; }
             window.open(buildEndpointAgentViewUrl({ id: cl.machineId }), '_blank', 'noopener');
           });
           place(cEl, x, y); stage.appendChild(cEl);
@@ -27571,6 +27861,15 @@
       }
     }
     stage.addEventListener('click', (ev) => { if (ev.target === stage || ev.target === svg) tepDevtopoHideTip(true); });
+    // What is actually drawn, for a fit that frames the nodes rather than the
+    // whole slot grid (see _tepPZfitBox).
+    { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      const take = (p) => { if (!p) return; x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); };
+      for (const p of apPos.values()) take(p);
+      for (const p of clientPos.values()) take(p);
+      for (const c of clusters) take({ x: c.cx + offX, y: c.cy });
+      const M = 110;
+      canvas._tepContentBox = Number.isFinite(x0) ? { x: x0 - M, y: y0 - M, w: (x1 - x0) + 2 * M, h: (y1 - y0) + 2 * M } : null; }
     // Zoom-to-fit the whole board into the viewport (like the map) — kept fitted
     // as clusters stream in / on resize, but left alone once the user pans/zooms.
     const boxChanged = canvas._tepContentW !== stageW || canvas._tepContentH !== stageH;
@@ -27579,7 +27878,12 @@
     // is still streaming. Re-fitting on a progressive paint rescales the whole
     // view on top of whatever else is moving, so the zoom itself reads as part
     // of the jitter. The settle paint does one deliberate fit at the end.
-    if (boxChanged && !canvas._tepUserZoomed && !canvas._tepWlLoading && canvas._tepPZfit) canvas._tepPZfit(stageW, stageH);
+    // The fit frames the nodes themselves where it can (a resize counts too).
+    if ((boxChanged || reflow) && !canvas._tepUserZoomed && !canvas._tepWlLoading) {
+      const b = canvas._tepContentBox;
+      if (b && canvas._tepPZfitBox) canvas._tepPZfitBox(b.x, b.y, b.w, b.h);
+      else if (canvas._tepPZfit) canvas._tepPZfit(stageW, stageH);
+    }
   }
 
   /** Blue screen-wide pulse radiating from the viewport centre when a wireless
@@ -27632,6 +27936,14 @@
       const vw = canvas.clientWidth || 900, vh = canvas.clientHeight || 600;
       s = Math.max(MIN, Math.min(1, vw / Math.max(1, cw), vh / Math.max(1, ch)));
       tx = Math.max(0, (vw - cw * s) / 2); ty = Math.max(0, (vh - ch * s) / 2); apply();
+    };
+    // Fit one rectangle of the stage (what is actually drawn), centred. The
+    // wireless board's stage is a whole grid of SSID cells, so fitting the
+    // stage left a one-SSID site small in its top-left corner.
+    canvas._tepPZfitBox = (x, y, w, h) => {
+      const vw = canvas.clientWidth || 900, vh = canvas.clientHeight || 600;
+      s = Math.max(MIN, Math.min(1, vw / Math.max(1, w), vh / Math.max(1, h)));
+      tx = vw / 2 - (x + w / 2) * s; ty = vh / 2 - (y + h / 2) * s; apply();
     };
     // Anything that owns its own click/hover must NOT start a pan. Covers the
     // wireless board (AP/endpoint/SSID) and the subnet topology's device cards.
@@ -27757,28 +28069,615 @@
   }
 
   /** Open the wireless topology overlay. opts: { scopeIds:Set|null, pubNum, onlySsid, title }. */
+  /* ── The site view ────────────────────────────────────────────────────────
+   *  The regular wireless board (every Wi-Fi client at a site, by SSID, access
+   *  point and client) in the testing view's clothes: the board on the left,
+   *  the same resizable rail on the right, built from the same blocks - the
+   *  stat grid, the timeline, the per-row performance charts, the comparable
+   *  tables, the RF assessment and a pinned detail. CONFIRMED via user request
+   *  (make the regular view look like the testing view and carry more of the
+   *  data in the same styling).
+   *
+   *  Testing APs are left OFF the board. One joins each BSSID in turn, so drawn
+   *  as a client it read as a laptop roaming nonstop; at one live site, four of
+   *  them put 16 access points on a board whose only laptop used one. They are
+   *  listed in the rail by SSID instead, one click from their own view, and a
+   *  switch puts them back. CONFIRMED via user request.
+   *
+   *  The board, the tables, the charts and the timeline share one key space on
+   *  data-bssid, so they light each other up: 'c:<machineId>' is a client,
+   *  'a:<AP key>' a physical access point. A raw BSSID from a block reused from
+   *  the testing view is mapped onto its access point. */
+  let tepWsShowTesters = false;   // the rail's switch; kept for the session
+  const TEP_WS_ROWS_MAX = 14;     // clients in the timeline and the charts before "and N more"
+  function tepWsIsTester(rec) {
+    return !!rec && (tepIsWatRec(rec) || tepIsWatAgent(tepEndpointAgentById(rec.machineId)));
+  }
+  /** The whole poll record for a board entry (a past association is a copy). */
+  function tepWsFullRec(cl) {
+    const by = tepEpWirelessCache && tepEpWirelessCache.byMachineId;
+    return (cl && by && by.get(String(cl.machineId))) || cl;
+  }
+  function tepWsKeyOf(raw) {
+    const k = String(raw || '');
+    if (k.indexOf('c:') === 0 || k.indexOf('a:') === 0) return k;
+    return /^[0-9a-f]{12}$/.test(k) ? 'a:' + tepApKey(k) : null;
+  }
+  function tepWsSel(key) { return '[data-bssid="' + String(key).replace(/["\\]/g, '\\$&') + '"]'; }
+  /** Everything the rail says, from the board's model. `L` is the board's
+   *  layout ledger, so "AP3" here is AP3 on the board. */
+  function tepWsSite(model, L) {
+    const by = tepEpWirelessCache && tepEpWirelessCache.byMachineId;
+    const aps = new Map(), clients = new Map();
+    for (const s of (model && model.ssids) || []) {
+      for (const b of s.bssids) {
+        const k = tepApKey(b.bssid);
+        let ap = aps.get(k);
+        if (!ap) { ap = { key: k, num: (L && L.apNum && L.apNum.get(k)) || 0, name: '', radios: [], now: new Set(), used: new Set(), dbms: [], minutes: 0 }; aps.set(k, ap); }
+        if (!ap.name && b.apName) ap.name = b.apName;
+        if (!ap.radios.some((r) => r.bssid === b.bssid)) ap.radios.push({ bssid: b.bssid, ssid: s.ssid, channel: b.channel, band: b.band, phyMode: b.phyMode });
+        for (const c of b.clients) {
+          const id = String(c.machineId);
+          ap.used.add(id);
+          if (!c._past) ap.now.add(id);
+          if (!clients.has(id)) clients.set(id, { id, rec: (by && by.get(id)) || c });
+        }
+      }
+    }
+    // An access point the board has not numbered yet takes the next number.
+    let next = Math.max(0, ...[...aps.values()].map((a) => a.num || 0));
+    for (const ap of aps.values()) {
+      if (!ap.num) ap.num = ++next;
+      ap.label = 'AP' + ap.num;
+      ap.color = TEP_RF_AP_PALETTE[(ap.num - 1) % TEP_RF_AP_PALETTE.length];
+      ap.radios.sort((x, y) => (x.channel || 0) - (y.channel || 0));
+    }
+    let round0 = null, win = TEP_EP_WIRELESS_SAMPLES;
+    for (const cl of clients.values()) {
+      const rec = cl.rec;
+      cl.tester = tepWsIsTester(rec);
+      if (cl.tester) rec.wat = true;
+      const info = tepClientRoamInfo(rec);
+      cl.info = info;
+      cl.name = rec.name || cl.id;
+      cl.dbm = tepRfDbm(rec);
+      cl.snr = tepWifiSnrDb(rec);
+      cl.q = rec.quality != null ? rec.quality : null;
+      cl.apKey = rec.bssid ? tepApKey(rec.bssid) : null;
+      cl.ap = cl.apKey ? (aps.get(cl.apKey) || null) : null;
+      cl.channel = rec.channel != null ? rec.channel : null;
+      cl.band = tepWirelessBand(cl.channel);
+      cl.ssid = rec.ssid || '';
+      cl.color = cl.ap ? cl.ap.color : 'var(--tdt-unk)';
+      // The access points go by their board names (AP1, AP2...) in the rail,
+      // so the findings, the timeline legend and the board all say the same.
+      cl.infoL = Object.assign({}, info, { aps: info.aps.map((a) => {
+        const ap = aps.get(tepApKey(a.bssid));
+        return ap && !a.apName ? Object.assign({}, a, { apName: ap.label + (ap.name ? ' ' + ap.name : '') }) : a;
+      }) });
+      cl.findings = tepWifiAssess(rec, cl.infoL).filter((f) => f.sev === 'crit' || f.sev === 'warn');
+      for (const a of info.aps) {
+        const ap = aps.get(tepApKey(a.bssid));
+        if (!ap) continue;
+        const d = tepRfDbm(a);
+        if (d != null) ap.dbms.push(d);
+        ap.minutes += a.samples || 0;
+      }
+      if (round0 == null && rec.round0) round0 = rec.round0;
+      if (Array.isArray(rec.history) && rec.history.length) win = rec.history.length;
+    }
+    for (const ap of aps.values()) ap.dbm = ap.dbms.length ? ap.dbms.reduce((x, v) => x + v, 0) / ap.dbms.length : null;
+    const colorOf = (raw) => {
+      const k = tepWsKeyOf(raw);
+      if (k && k.indexOf('c:') === 0) { const c = clients.get(k.slice(2)); return c ? c.color : 'var(--tdt-unk)'; }
+      const ap = k ? aps.get(k.slice(2)) : null;
+      return ap ? ap.color : 'var(--tdt-unk)';
+    };
+    // Weakest first: the rail is read to find who is struggling.
+    const order = [...clients.values()].sort((x, y) => (x.dbm == null ? 1 : y.dbm == null ? -1 : x.dbm - y.dbm) || x.name.localeCompare(y.name));
+    const apOrder = [...aps.values()].sort((x, y) => x.num - y.num);
+    return { aps, clients, order, apOrder, colorOf, info: { round0, win, wat: false, polled: null, colorOf } };
+  }
+  /** One client as a "row" the testing view's blocks can draw: its key, its
+   *  name, and its link metrics per round, each round taken from whichever
+   *  BSSID it was on then. */
+  function tepWsClientSeriesAp(cl) {
+    const rec = cl.rec, n = (Array.isArray(rec.history) && rec.history.length) || TEP_EP_WIRELESS_SAMPLES;
+    const ser = { snr: null, rssi: null, tx: null, thr: null, retr: null, noise: null };
+    for (const k of Object.keys(ser)) ser[k] = new Array(n).fill(null);
+    const bh = rec.bssidHistory || [];
+    for (let j = 0; j < n; j++) {
+      const b = bh[j];
+      const rp = b && rec.roam && typeof rec.roam.get === 'function' ? rec.roam.get(b) : null;
+      if (!rp || !rp.ser) continue;
+      for (const k of Object.keys(ser)) if (rp.ser[k]) ser[k][j] = rp.ser[k][j];
+    }
+    return { bssid: 'c:' + cl.id, apName: cl.name, ssid: cl.ssid, channel: cl.channel, hist: rec.history, ser,
+      quality: cl.q, rssi: rec.rssi, snr: rec.snr };
+  }
+  /* ── The rail's blocks ─────────────────────────────────────────────────── */
+  function tepWsStatCell(label, value, color, note) {
+    const esc = tepEscapeHtmlText;
+    return value == null || value === '' ? ''
+      : '<div class="tep-rf-stat"' + (note ? ' title="' + esc(note) + '"' : '') + '><span class="s-l">' + esc(label) + '</span>'
+        + '<span class="s-v"' + (color ? ' style="color:' + color + '"' : '') + '>' + value + '</span></div>';
+  }
+  function tepWsSummaryHtml(S) {
+    const cl = S.order;
+    if (!cl.length) return '';
+    const med = (arr) => {
+      const a = arr.filter((v) => v != null && Number.isFinite(v)).sort((x, y) => x - y);
+      if (!a.length) return null;
+      const m = a.length >> 1;
+      return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+    };
+    const d = med(cl.map((c) => c.dbm)), sn = med(cl.map((c) => c.snr)), q = med(cl.map((c) => c.q));
+    const rg = tepRfRssiGrade(d), sg = tepRfSnrGrade(sn);
+    const below = cl.filter((c) => c.dbm != null && c.dbm < TEP_RF_RSSI_GOOD).length;
+    const on24 = cl.filter((c) => c.channel != null && c.channel <= 14).length;
+    const roams = cl.reduce((n, c) => n + (c.tester ? 0 : (c.info.handoffs || 0)), 0);
+    const flagged = cl.filter((c) => c.findings.length).length;
+    const radios = new Set(); for (const ap of S.aps.values()) for (const r of ap.radios) radios.add(r.bssid);
+    const C = tepWsStatCell;
+    const bits = [
+      C('Clients', String(cl.length), '', 'Wi-Fi endpoint agents at this site in the window.'),
+      C('APs', S.aps.size + '<em>' + radios.size + ' radio' + (radios.size === 1 ? '' : 's') + '</em>', '', 'Physical access points (BSSIDs that differ only in the last octet are one AP).'),
+      C('Signal', d != null ? Math.round(d) + '<em>dBm median</em>' : null, rg ? TEP_RF_GRADE_COLOR[rg] : '', 'Median of every client\u2019s signal now. Design target is ' + TEP_RF_RSSI_GOOD + ' dBm for voice and video.'),
+      C('SNR', sn != null ? Math.round(sn) + '<em>dB median</em>' : null, sg ? TEP_RF_GRADE_COLOR[sg] : '', TEP_RF_SNR_GOOD + ' dB carries the high MCS rates.'),
+      C('Quality', q != null ? Math.round(q) + '<em>% median</em>' : null, q != null ? tepRfQualityColor(q) : '', 'ThousandEyes signal quality.'),
+      C('Under ' + TEP_RF_RSSI_GOOD, below + '<em>of ' + cl.length + '</em>', below ? TEP_RF_GRADE_COLOR.fair : TEP_RF_GRADE_COLOR.good, 'Clients below the ' + TEP_RF_RSSI_GOOD + ' dBm voice and video target now.'),
+      C('On 2.4 GHz', String(on24), on24 ? TEP_RF_GRADE_COLOR.fair : '', 'Clients on 2.4 GHz now.'),
+      C('Roams', String(roams), '', 'Serving-AP changes across all clients in the window.'),
+      C('To look at', String(flagged), flagged ? TEP_RF_GRADE_COLOR.bad : TEP_RF_GRADE_COLOR.good, 'Clients with at least one finding below.'),
+    ].join('');
+    return '<div class="tep-rf-block"><div class="tep-rf-hd">At this site<span class="tep-rf-hd-n">now \u00b7 last ' + tepWirelessWindowPhrase(S.info.win) + '</span></div>'
+      + '<div class="tep-rf-stats">' + bits + '</div></div>';
+  }
+  /** The testing APs at this site, by the SSID they test. */
+  function tepWsTestersHtml(groups, count, on) {
+    if (!count) return '';
+    const esc = (v) => tepEscapeHtmlText(String(v == null ? '' : v)).replace(/"/g, '&quot;');
+    const chev = '<svg class="ww-go" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+    const rows = groups.map((g) => '<button type="button" class="tep-ws-wat-row" data-ws-wat="' + esc(g.agents[0].id) + '" data-ssid="' + esc(g.ssid) + '"'
+      + ' title="Open the testing view on ' + esc(tepWatSsidLabel(g.ssid)) + '">'
+      + '<span class="ww-ic">' + tepWatWifiSvg(15) + '</span>'
+      + '<span class="ww-tx"><b>' + esc(tepWatSsidLabel(g.ssid)) + '</b><i>tested by ' + esc(g.agents.map((a) => a.name).join(', ')) + '</i></span>'
+      + '<span class="ww-n">' + g.agents.length + ' AP' + (g.agents.length === 1 ? '' : 's') + '</span>' + chev + '</button>').join('');
+    return '<div class="tep-rf-block tep-ws-wat"><div class="tep-rf-hd">Wireless Active Testing<span class="tep-rf-hd-n">' + count + ' testing AP' + (count === 1 ? '' : 's') + ' here</span></div>'
+      + (rows ? '<div class="tep-ws-wat-rows">' + rows + '</div>' : '<div class="tep-rf-foot">No test rounds from them in the window.</div>')
+      + '<label class="tep-ws-switch"><input type="checkbox" data-ws-act="testers"' + (on ? ' checked' : '') + '><span class="sw-tr" aria-hidden="true"><i></i></span>'
+      + '<span class="sw-tx">Show them on the board</span></label>'
+      + '<div class="tep-rf-foot">A testing AP joins each BSSID in turn, so on this board it reads as a client roaming nonstop. Its own view reads it as the test it is.</div></div>';
+  }
+  /** Who was on which access point, minute by minute: one strip per client,
+   *  each cell in the colour of the AP it was on and as tall as its signal
+   *  quality. The testing view's timeline, one row per client. */
+  function tepWsTimelineHtml(S) {
+    const list = S.order.slice(0, TEP_WS_ROWS_MAX);
+    if (!list.length) return '';
+    const esc = tepEscapeHtmlText;
+    const win = S.info.win;
+    const rows = list.map((c) => {
+      const bh = c.rec.bssidHistory || [], hist = c.rec.history || [];
+      let cells = '', prev = null;
+      for (let off = win - 1; off >= 0; off--) {
+        const b = bh[off], q = hist[off];
+        const ap = b ? S.aps.get(tepApKey(b)) : null;
+        const ho = !!(b && prev && b !== prev && !c.tester);
+        if (b) prev = b;
+        const when = tepRfClock(S.info, off) + ' \u00b7 ' + (off === 0 ? 'now' : off + ' min ago');
+        const ch = ap ? (ap.radios.find((r) => r.bssid === b) || {}).channel : null;
+        const tip = b ? (ap ? ap.label + (ap.name ? ' ' + ap.name : '') : b) + (ch != null ? ' \u00b7 ch ' + ch : '') + (q != null ? ' \u00b7 ' + q + '%' : '') + ' \u00b7 ' + when + (ho ? ' \u00b7 ROAM' : '')
+          : 'no sample \u00b7 ' + when;
+        cells += '<i class="tep-rf-tl-cell' + (ho ? ' is-handoff' : '') + (b ? '' : ' is-gap') + '"' + (ap ? ' data-bssid="a:' + esc(ap.key) + '"' : '') + ' title="' + esc(tip) + '">'
+          + '<u style="height:' + (q != null ? Math.max(12, Math.min(100, q)) : (b ? 40 : 0)) + '%;background:' + (ap ? ap.color : 'transparent') + '"></u></i>';
+      }
+      return '<div class="tep-ws-tl-row" data-bssid="c:' + esc(c.id) + '" role="button" tabindex="0" title="Click to pin ' + esc(c.name) + '">'
+        + '<span class="w-nm">' + esc(c.name) + '</span><span class="tep-rf-tl tep-ws-tl">' + cells + '</span></div>';
+    }).join('');
+    const ax = [win - 1, Math.round((win - 1) * .75), Math.round((win - 1) * .5), Math.round((win - 1) * .25), 0].map((m) => '<span>' + tepRfClock(S.info, m) + '</span>').join('');
+    const used = S.apOrder.filter((ap) => ap.used.size);
+    const legend = used.map((ap) => '<span class="tep-rf-tl-key" data-bssid="a:' + esc(ap.key) + '" role="button" tabindex="0"><b style="background:' + ap.color + '"></b>'
+      + esc(ap.label) + (ap.name ? ' <u>' + esc(ap.name) + '</u>' : '') + '</span>').join('');
+    const more = S.order.length - list.length;
+    return '<div class="tep-rf-block tep-ws-tlb"><div class="tep-rf-hd">Who was where<span class="tep-rf-hd-n">' + S.order.length + ' client' + (S.order.length === 1 ? '' : 's') + ' / ' + tepWirelessWindowLabel(win) + '</span></div>'
+      + '<div class="tep-ws-tl-rows">' + rows + '</div>'
+      + '<div class="tep-ws-tl-row tep-ws-tl-axrow"><span class="w-nm"></span><span class="tep-rf-tl-ax">' + ax + '</span></div>'
+      + '<div class="tep-rf-tl-legend">' + legend + '</div>'
+      + (more > 0 ? '<div class="tep-rf-foot">Weakest ' + list.length + ' shown \u00b7 ' + more + ' more in the table below.</div>' : '')
+      + '</div>';
+  }
+  /** The testing view's performance block, one row per client. */
+  function tepWsPerfInfo(S) {
+    const list = S.order.slice(0, TEP_WS_ROWS_MAX);
+    return Object.assign({}, S.info, { aps: list.map(tepWsClientSeriesAp), perfTitle: 'Performance by client' });
+  }
+  /** One comparable row per client. */
+  function tepWsClientRowsHtml(list) {
+    const esc = tepEscapeHtmlText;
+    const span = TEP_RF_DBM_NEAR - TEP_RF_DBM_FAR;
+    const pos = (dbm) => Math.max(2, Math.min(100, ((dbm - TEP_RF_DBM_FAR) / span) * 100));
+    return list.map((c) => {
+      const g = tepRfRssiGrade(c.dbm), col = g ? TEP_RF_GRADE_COLOR[g] : 'var(--tdt-unk)';
+      const roams = c.tester ? null : c.info.handoffs;
+      const retr = c.rec.retrans != null && Number.isFinite(c.rec.retrans) ? Math.round(c.rec.retrans) : null;
+      return '<div class="tep-rf-row" data-bssid="c:' + esc(c.id) + '" role="button" tabindex="0" title="Click to pin">'
+        + '<b class="r-key" style="background:' + c.color + '"></b>'
+        + '<span class="r-nm"><span>' + esc(c.name) + '</span>' + (c.findings.length ? '<em class="r-flag" title="' + esc(c.findings[0].title) + '"></em>' : '') + '</span>'
+        + '<span class="r-ch" title="' + esc(c.ap ? c.ap.label + (c.ap.name ? ' \u00b7 ' + c.ap.name : '') : '') + '">' + (c.ap ? esc(c.ap.label) : '') + '</span>'
+        + '<span class="r-snr">' + (c.snr != null ? c.snr + '<em>dB</em>' : '') + '</span>'
+        + '<span class="r-x" title="Channel now">' + (c.channel != null ? 'ch ' + c.channel : '') + '</span>'
+        + '<span class="r-x" title="Transmit rate now">' + (c.rec.txRate != null ? esc(tepFmtWifiRate(c.rec.txRate)) : '') + '</span>'
+        + '<span class="r-x" title="Retransmission rate now">' + (retr != null ? retr + '<em>% retry</em>' : '') + '</span>'
+        + '<span class="r-x" title="Serving-AP changes in the window">' + (roams != null ? roams + '<em>roam' + (roams === 1 ? '' : 's') + '</em>' : '') + '</span>'
+        + '<span class="r-v" style="color:' + col + '">' + (c.dbm != null ? Math.round(c.dbm) + '<em>dBm</em>' : '\u2013') + '</span>'
+        + '<i class="r-bar"><u style="width:' + (c.dbm != null ? pos(c.dbm).toFixed(0) : 0) + '%;background:' + col + '"></u><s style="left:' + pos(TEP_RF_RSSI_GOOD).toFixed(0) + '%"></s></i>'
+        + '</div>';
+    }).join('');
+  }
+  function tepWsClientTableHtml(S) {
+    if (!S.order.length) return '';
+    return '<div class="tep-rf-block"><div class="tep-rf-hd">Clients<span class="tep-rf-hd-n">weakest first</span></div>'
+      + '<div class="tep-rf-rows">' + tepWsClientRowsHtml(S.order) + '</div>'
+      + '<div class="tep-rf-foot">Signal now, on the ' + TEP_RF_DBM_FAR + ' to ' + TEP_RF_DBM_NEAR + ' dBm scale; the tick is the ' + TEP_RF_RSSI_GOOD + ' dBm voice target. The colour key is the access point it is on.</div></div>';
+  }
+  function tepWsApTableHtml(S) {
+    if (!S.apOrder.length) return '';
+    const esc = tepEscapeHtmlText;
+    const span = TEP_RF_DBM_NEAR - TEP_RF_DBM_FAR;
+    const pos = (dbm) => Math.max(2, Math.min(100, ((dbm - TEP_RF_DBM_FAR) / span) * 100));
+    const list = S.apOrder.slice().sort((x, y) => (y.now.size - x.now.size) || (x.num - y.num));
+    const rows = list.map((ap) => {
+      const g = tepRfRssiGrade(ap.dbm), col = g ? TEP_RF_GRADE_COLOR[g] : 'var(--tdt-unk)';
+      const chs = [...new Set(ap.radios.map((r) => r.channel).filter((v) => v != null))];
+      const bands = [...new Set(ap.radios.map((r) => r.band).filter(Boolean))];
+      return '<div class="tep-rf-row" data-bssid="a:' + esc(ap.key) + '" role="button" tabindex="0" title="Click to pin">'
+        + '<b class="r-key" style="background:' + ap.color + '"></b>'
+        + '<span class="r-nm"><span>' + esc(ap.label + (ap.name ? ' \u00b7 ' + ap.name : '')) + '</span></span>'
+        + '<span class="r-ch">' + (chs.length ? 'ch ' + chs.join('/') : '') + '</span>'
+        + '<span class="r-snr" title="Clients on it now">' + ap.now.size + '<em>now</em></span>'
+        + '<span class="r-x" title="Bands">' + esc(bands.join(' + ')) + '</span>'
+        + '<span class="r-x" title="Radios (BSSIDs)">' + ap.radios.length + '<em>radio' + (ap.radios.length === 1 ? '' : 's') + '</em></span>'
+        + '<span class="r-x" title="Clients on it at any point in the window">' + ap.used.size + '<em>in window</em></span>'
+        + '<span class="r-x" title="Client-minutes on it across the window">' + ap.minutes + '<em>min</em></span>'
+        + '<span class="r-v" style="color:' + col + '">' + (ap.dbm != null ? Math.round(ap.dbm) + '<em>dBm</em>' : '\u2013') + '</span>'
+        + '<i class="r-bar"><u style="width:' + (ap.dbm != null ? pos(ap.dbm).toFixed(0) : 0) + '%;background:' + col + '"></u><s style="left:' + pos(TEP_RF_RSSI_GOOD).toFixed(0) + '%"></s></i>'
+        + '</div>';
+    }).join('');
+    return '<div class="tep-rf-block"><div class="tep-rf-hd">Access points<span class="tep-rf-hd-n">busiest first</span>'
+      + '<button type="button" class="tep-rf-hd-act" data-rf-act="names" title="Give these access points friendly names from a list of MAC addresses">Name APs</button></div>'
+      + '<div class="tep-rf-rows">' + rows + '</div>'
+      + '<div class="tep-rf-foot">Signal is the average its clients measured on it across the window.</div></div>';
+  }
+  /** The testing view's RF assessment, for every client at once. */
+  function tepWsFindingsHtml(S) {
+    if (!S.order.length) return '';
+    const out = [];
+    for (const c of S.order) for (const f of c.findings) out.push({ sev: f.sev, title: c.name + ': ' + f.title, detail: f.detail, key: 'c:' + c.id });
+    const rank = { crit: 0, warn: 1 };
+    out.sort((a, b) => rank[a.sev] - rank[b.sev]);
+    if (!out.length) out.push({ sev: 'ok', title: 'No client needs a look', detail: 'Nothing below the data floor, no sticky client, no roaming churn and no retry problem in the window.' });
+    let h = tepRfFindingsHtml(out.slice(0, 12));
+    // Each finding names a client: make it point at that client like a row does.
+    let i = 0;
+    h = h.replace(/<li class="tep-rf-f /g, (m) => { const f = out[i++]; return f && f.key ? '<li data-bssid="' + tepEscapeHtmlText(f.key) + '" role="button" tabindex="0" class="tep-rf-f ' : m; });
+    return h;
+  }
+  /** Pinned: one client, with its own timeline and findings below. */
+  function tepWsClientDetailHtml(c, S) {
+    const esc = tepEscapeHtmlText;
+    const rec = c.rec, info = Object.assign({}, c.infoL, { colorOf: S.colorOf });
+    const g = tepRfRssiGrade(c.dbm), gc = g ? TEP_RF_GRADE_COLOR[g] : 'var(--tdt-unk)';
+    const sg = tepRfSnrGrade(c.snr);
+    const d = c.dbm;
+    const verdict = g === 'good' ? 'Meets the ' + TEP_RF_RSSI_GOOD + ' dBm voice and video target'
+      : g === 'fair' ? Math.round(TEP_RF_RSSI_GOOD - d) + ' dB short of the voice target \u2014 fine for data'
+      : g === 'poor' ? 'Below the ' + TEP_RF_RSSI_FAIR + ' dBm data floor \u2014 expect rate drops and retries'
+      : g === 'bad' ? 'Coverage hole \u2014 below ' + TEP_RF_RSSI_POOR + ' dBm where it is' : '';
+    const ser = tepRfApSeries(tepWsClientSeriesAp(c), 'dbm');
+    const spark = tepRfTrendSvg(ser, info, -95, -35, TEP_RF_RSSI_GOOD, 48);
+    const C = tepWsStatCell;
+    const stats = [
+      C('Signal', d != null ? Math.round(d) + '<em>dBm</em>' : null, gc, 'Design target is ' + TEP_RF_RSSI_GOOD + ' dBm for voice and video, ' + TEP_RF_RSSI_FAIR + ' dBm for data.'),
+      C('SNR', c.snr != null ? c.snr + '<em>dB</em>' : null, sg ? TEP_RF_GRADE_COLOR[sg] : '', ''),
+      C('Quality', c.q != null ? c.q + '<em>%</em>' : null, tepRfQualityColor(c.q), 'ThousandEyes signal quality.'),
+      C('Noise', rec.noise != null ? Math.round(rec.noise) + '<em>dBm</em>' : null, rec.noise != null && rec.noise > TEP_RF_NOISE_HIGH ? TEP_RF_GRADE_COLOR.bad : '', 'A clean indoor noise floor sits near -95 dBm.'),
+      C('Tx rate', rec.txRate != null ? String(tepFmtWifiRate(rec.txRate)).replace(/ (Mbps|Gbps)/, '<em>$1</em>') : null, '', 'Negotiated PHY rate, not throughput.'),
+      C('Throughput', rec.throughput != null ? tepRfBpsCell(rec.throughput) : null, '', ''),
+      C('Retries', rec.retrans != null ? Math.round(rec.retrans) + '<em>%</em>' : null, rec.retrans != null && rec.retrans >= TEP_RF_RETRANS_HIGH ? TEP_RF_GRADE_COLOR.bad : '', 'ThousandEyes reports this on Windows only.'),
+      c.tester ? C('BSSIDs', String(c.info.bssids), '', '') : C('Roams', String(c.info.handoffs || 0), c.info.handoffs >= TEP_RF_ROAM_CHURN ? TEP_RF_GRADE_COLOR.fair : '', 'Serving-AP changes in the window.'),
+      C('APs used', String(new Set(c.info.aps.map((a) => tepApKey(a.bssid))).size), '', 'Physical access points it was on in the window.'),
+    ].join('');
+    const sub = [tepRfAgentFacts(tepEndpointAgentById(c.id), rec).platform, c.ssid || 'Hidden SSID',
+      c.ap ? c.ap.label + (c.ap.name ? ' ' + c.ap.name : '') : '', c.channel != null ? 'ch ' + c.channel : '', c.band, rec.phyMode || ''].filter(Boolean).join(' \u00b7 ');
+    const url = buildEndpointAgentViewUrl({ id: c.id });
+    const out = '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>';
+    const pin = '<div class="tep-rf-block tep-rf-pin" data-bssid="c:' + esc(c.id) + '">'
+      + '<div class="tep-rf-pin-hd"><b class="r-key" style="background:' + c.color + '"></b><span class="p-nm">' + esc(c.name) + '</span>'
+      + (c.band ? '<span class="tep-ap-band ' + tepRfBandCls(c.band) + '">' + esc(c.band) + '</span>' : '')
+      + '<span class="tep-rf-serving">' + (c.tester ? 'TESTING AP' : 'CLIENT') + '</span>'
+      + '<button type="button" class="tep-rf-pin-x" data-rf-act="close" title="Release" aria-label="Release">\u2715</button></div>'
+      + '<div class="tep-rf-pin-sub">' + esc(sub) + '</div>'
+      + (verdict ? '<div class="tep-rf-verdict" style="color:' + gc + '">' + verdict + '</div>' : '')
+      + (spark ? '<div class="tep-rf-sparkbox tep-rf-sparkbox--lg" style="color:' + gc + '">' + spark
+        + '<div class="tep-rf-sparkax"><span>' + tepRfClock(info, (info.win || TEP_EP_WIRELESS_SAMPLES) - 1) + '</span>'
+        + '<span class="tep-rf-sparkt">' + TEP_RF_RSSI_GOOD + ' dBm target</span><span>' + tepRfClock(info, 0) + '</span></div></div>' : '')
+      + '<div class="tep-rf-stats">' + stats + '</div>'
+      + '<div class="tep-rf-acts"><button type="button" class="tep-rf-act" data-ws-act="rf" data-mid="' + esc(c.id) + '">' + (c.tester ? 'Open its testing view' : 'Open its wireless view')
+      + '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>'
+      + (url ? '<a class="tep-rf-act tep-rf-act--quiet" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">Open this agent in ThousandEyes' + out + '</a>' : '')
+      + '</div></div>';
+    return pin + tepRfRoamTimelineHtml(rec, info) + (c.findings.length ? tepRfFindingsHtml(tepWifiAssess(rec, info)) : '');
+  }
+  /** Pinned: one access point, its radios and the clients on it. */
+  function tepWsApDetailHtml(ap, S) {
+    const esc = tepEscapeHtmlText;
+    const macFmt = (h) => h ? h.match(/../g).join(':') : '';
+    const g = tepRfRssiGrade(ap.dbm), gc = g ? TEP_RF_GRADE_COLOR[g] : 'var(--tdt-unk)';
+    const bands = [...new Set(ap.radios.map((r) => r.band).filter(Boolean))];
+    const C = tepWsStatCell;
+    const stats = [
+      C('Clients now', String(ap.now.size), '', ''),
+      C('In window', String(ap.used.size), '', 'Clients on it at any point in the window.'),
+      C('Signal', ap.dbm != null ? Math.round(ap.dbm) + '<em>dBm avg</em>' : null, gc, 'Average its clients measured on it across the window.'),
+      C('Radios', String(ap.radios.length), '', ''),
+      C('Client-min', String(ap.minutes), '', 'Minutes of client time on it across the window.'),
+    ].join('');
+    const radios = ap.radios.map((r) => '<div class="tep-ws-radio" data-bssid="a:' + esc(ap.key) + '"><span class="tep-ap-band ' + tepRfBandCls(r.band) + '">' + esc(r.band || 'Wi-Fi') + '</span>'
+      + '<span class="wr-m">' + (r.channel != null ? 'ch ' + r.channel + ' \u00b7 ' : '') + esc(r.ssid) + '</span><span class="wr-mac">' + macFmt(r.bssid) + '</span></div>').join('');
+    const on = S.order.filter((c) => ap.used.has(c.id));
+    return '<div class="tep-rf-block tep-rf-pin" data-bssid="a:' + esc(ap.key) + '">'
+      + '<div class="tep-rf-pin-hd"><b class="r-key" style="background:' + ap.color + '"></b><span class="p-nm">' + esc(ap.label + (ap.name ? ' \u00b7 ' + ap.name : '')) + '</span>'
+      + bands.map((b) => '<span class="tep-ap-band ' + tepRfBandCls(b) + '">' + esc(b) + '</span>').join('')
+      + '<span class="tep-rf-serving">ACCESS POINT</span>'
+      + '<button type="button" class="tep-rf-pin-x" data-rf-act="close" title="Release" aria-label="Release">\u2715</button></div>'
+      + '<div class="tep-ws-radios">' + radios + '</div>'
+      + '<div class="tep-rf-stats">' + stats + '</div>'
+      + (on.length ? '<div class="tep-rf-hd tep-ws-subhd">Clients on it in the window</div><div class="tep-rf-rows">' + tepWsClientRowsHtml(on) + '</div>' : '')
+      + '<div class="tep-rf-acts"><a class="tep-rf-act" href="' + esc(tepApWirelessViewUrl(ap.radios.map((r) => r.bssid))) + '" target="_blank" rel="noopener noreferrer">Open this AP in ThousandEyes'
+      + '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>'
+      + '<button type="button" class="tep-rf-act tep-rf-act--quiet" data-rf-act="names">Name APs from a list\u2026</button></div>'
+      + '</div>';
+  }
+  function tepWsRailHtml(S, T) {
+    return '<div class="tep-rf-rail tep-ws-rail">'
+      + tepRfSearchHtml('Search clients, APs, SSIDs, channels\u2026', 'Search clients and access points in this view')
+      + '<div class="tep-rf-detail"></div>'
+      + tepWsSummaryHtml(S)
+      + tepWsTestersHtml(T.groups, T.count, tepWsShowTesters)
+      + tepWsTimelineHtml(S)
+      + tepRfPerfHtml(null, tepWsPerfInfo(S), tepRfPerfMetric)
+      + tepWsClientTableHtml(S)
+      + tepWsApTableHtml(S)
+      + tepWsFindingsHtml(S)
+      + '</div>';
+  }
+  /* ── Hover, pin and search, across the board and the rail ─────────────── */
+  function tepWsHot(body, key) {
+    const st = body && body._tepWs;
+    if (!st || st.hot === key) return;
+    st.hot = key;
+    for (const el of body.querySelectorAll('.is-hot')) el.classList.remove('is-hot');
+    for (const el of body.querySelectorAll('.tep-wtopo-roamline--hl')) el.classList.remove('tep-wtopo-roamline--hl');
+    body.classList.toggle('rf-has-hot', !!key);
+    body.classList.toggle('ws-hot-c', !!key && key.indexOf('c:') === 0);
+    if (!key) return;
+    for (const el of body.querySelectorAll(tepWsSel(key))) el.classList.add('is-hot');
+    if (key.indexOf('c:') === 0) for (const el of body.querySelectorAll('.tep-wtopo-roamline[data-mid="' + key.slice(2).replace(/["\\]/g, '\\$&') + '"]')) el.classList.add('tep-wtopo-roamline--hl');
+  }
+  function tepWsSelect(body, key) {
+    const st = body && body._tepWs;
+    if (!st) return;
+    st.sel = (key == null || st.sel === key) ? null : key;
+    tepWsApply(body, true);
+  }
+  /** Re-applies the pin (and its detail), the search marks and the related
+   *  marks - after a pin changes, and after any repaint of the board or rail. */
+  function tepWsApply(body, scroll) {
+    const st = body && body._tepWs;
+    if (!st || !body.querySelectorAll) return;
+    const S = st.site;
+    if (st.sel && S) {
+      const k = st.sel.slice(2);
+      if (!(st.sel.indexOf('c:') === 0 ? S.clients.has(k) : S.aps.has(k))) st.sel = null;
+    }
+    const sel = st.sel;
+    for (const el of body.querySelectorAll('.is-sel, .is-rel')) el.classList.remove('is-sel', 'is-rel');
+    body.classList.toggle('rf-has-sel', !!sel);
+    body.classList.toggle('ws-sel-c', !!sel && sel.indexOf('c:') === 0);
+    const slot = body.querySelector('.tep-rf-detail');
+    if (slot) {
+      let h = '';
+      if (sel && S) {
+        const k = sel.slice(2);
+        if (sel.indexOf('c:') === 0) { const c = S.clients.get(k); if (c) h = tepWsClientDetailHtml(c, S); }
+        else { const ap = S.aps.get(k); if (ap) h = tepWsApDetailHtml(ap, S); }
+      }
+      slot.innerHTML = h;
+    }
+    if (sel) {
+      for (const el of body.querySelectorAll(tepWsSel(sel))) el.classList.add('is-sel');
+      // What belongs with it stays lit on the board: an access point's
+      // clients, a client's access points.
+      if (sel.indexOf('a:') === 0) for (const el of body.querySelectorAll('.tep-wtopo-ep[data-wsap="' + sel.replace(/["\\]/g, '\\$&') + '"]')) el.classList.add('is-rel');
+      else if (S && S.clients.get(sel.slice(2))) {
+        for (const a of S.clients.get(sel.slice(2)).info.aps) for (const el of body.querySelectorAll('.tep-wtopo-ap' + tepWsSel('a:' + tepApKey(a.bssid)))) el.classList.add('is-rel');
+      }
+    }
+    if (scroll && sel) { const rail = body.querySelector('.tep-rf-rail'); if (rail) rail.scrollTop = 0; }
+    const hot = st.hot; st.hot = undefined; tepWsHot(body, hot || null);
+    tepWsSearchApply(body);
+  }
+  function tepWsSearchMatches(S, q) {
+    const words = String(q || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
+    if (!words.length || !S) return null;
+    const test = (hay, hex, chs) => words.every((w) => {
+      if (/^\d{1,3}$/.test(w) && chs.length) return chs.some((c) => String(c) === w) || hay.indexOf(w) >= 0;
+      if (hay.indexOf(w) >= 0) return true;
+      const hx = /^[0-9a-f:.\-]{2,}$/.test(w) ? w.replace(/[^0-9a-f]/g, '') : '';
+      return !!(hx && hex.indexOf(hx) >= 0);
+    });
+    const grade = (d) => { const g = tepRfRssiGrade(d); return g ? TEP_RF_GRADE_WORDS[g] : ''; };
+    const clients = S.order.filter((c) => test([c.name, c.ssid, c.ap ? c.ap.label + ' ' + c.ap.name : '', c.band, c.band.replace(/\s+/g, ''), c.rec.platform || '', grade(c.dbm),
+      c.findings.map((f) => f.title).join(' '), c.tester ? 'testing ap tester' : 'client'].join(' ').toLowerCase(), (c.rec.bssid || ''), c.channel != null ? [c.channel] : []));
+    const aps = S.apOrder.filter((ap) => test([ap.label, ap.name, ap.radios.map((r) => r.ssid + ' ' + (r.band || '') + ' ' + (r.band || '').replace(/\s+/g, '')).join(' '), grade(ap.dbm), 'access point ap'].join(' ').toLowerCase(),
+      ap.radios.map((r) => r.bssid).join(' '), ap.radios.map((r) => r.channel).filter((v) => v != null)));
+    return { clients, aps };
+  }
+  function tepWsSearchApply(body) {
+    const st = body && body._tepWs;
+    if (!st) return;
+    const q = st.q || '';
+    const inp = body.querySelector('.tep-rf-q'), n = body.querySelector('.rs-n'), x = body.querySelector('.rs-x'), list = body.querySelector('.tep-rf-hits');
+    if (inp && inp.value !== q && document.activeElement !== inp) inp.value = q;
+    for (const el of body.querySelectorAll('.is-q')) el.classList.remove('is-q');
+    const m = q.trim() ? tepWsSearchMatches(st.site, q) : null;
+    body.classList.toggle('rf-has-q', !!m);
+    if (x) x.hidden = !q;
+    if (!m) { if (n) n.textContent = ''; if (list) list.innerHTML = ''; return; }
+    const keys = m.clients.map((c) => 'c:' + c.id).concat(m.aps.map((a) => 'a:' + a.key));
+    for (const k of keys) for (const el of body.querySelectorAll(tepWsSel(k))) el.classList.add('is-q');
+    const total = m.clients.length + m.aps.length;
+    if (n) { n.textContent = total ? total + ' match' + (total === 1 ? '' : 'es') : 'No match'; n.classList.toggle('is-none', !total); }
+    if (!list) return;
+    if (!st.qOpen) { list.innerHTML = ''; return; }
+    const esc = tepEscapeHtmlText;
+    const hit = (key, color, nm, subTxt, d) => {
+      const g = tepRfRssiGrade(d);
+      return '<div class="tep-rf-hit" role="option" tabindex="0" data-bssid="' + esc(key) + '"><b class="r-key" style="background:' + color + '"></b>'
+        + '<span class="h-tx"><span class="h-nm">' + esc(nm) + '</span><span class="h-sub">' + esc(subTxt) + '</span></span>'
+        + '<span class="h-v" style="color:' + (g ? TEP_RF_GRADE_COLOR[g] : 'var(--tdt-unk)') + '">' + (d != null ? Math.round(d) + '<em>dBm</em>' : '') + '</span></div>';
+    };
+    const rows = m.clients.slice(0, 6).map((c) => hit('c:' + c.id, c.color, c.name, [c.tester ? 'testing AP' : 'client', c.ssid, c.ap ? c.ap.label : '', c.channel != null ? 'ch ' + c.channel : ''].filter(Boolean).join(' \u00b7 '), c.dbm))
+      .concat(m.aps.slice(0, 4).map((a) => hit('a:' + a.key, a.color, a.label + (a.name ? ' \u00b7 ' + a.name : ''), 'access point \u00b7 ' + a.now.size + ' client' + (a.now.size === 1 ? '' : 's') + ' now', a.dbm)));
+    list.innerHTML = rows.join('') + (total > rows.length ? '<div class="h-more">and ' + (total - rows.length) + ' more - narrow the search</div>' : '');
+  }
+  /** Wire the rail once per view. `host` is the view: it rebuilds the rail,
+   *  opens the other views and flips the testers switch. */
+  function tepWsBind(body, host) {
+    if (!body || body._tepWsWired) return;
+    body._tepWsWired = true;
+    const keyAt = (t) => {
+      const el = t && t.closest ? t.closest('[data-bssid]') : null;
+      return el && body.contains(el) ? tepWsKeyOf(el.getAttribute('data-bssid')) : null;
+    };
+    body.addEventListener('mouseover', (e) => { if (e.target.closest && e.target.closest('.tep-rf-rail')) tepWsHot(body, keyAt(e.target)); });
+    body.addEventListener('mouseleave', () => { tepWsHot(body, null); tepRfPerfReadout(body, null); });
+    // The per-client charts read out whichever minute is under the pointer,
+    // exactly as they do in the testing view.
+    body.addEventListener('mousemove', (e) => {
+      const ch = e.target.closest ? e.target.closest('.tep-rf-pf-chart') : null;
+      if (!ch) { tepRfPerfReadout(body, null); return; }
+      const r = ch.getBoundingClientRect();
+      if (!r.width) return;
+      const f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+      const wn = (body._tepRf && body._tepRf.info && body._tepRf.info.win) || TEP_EP_WIRELESS_SAMPLES;
+      tepRfPerfReadout(body, Math.round((1 - f) * (wn - 1)));
+    });
+    body.addEventListener('input', (e) => {
+      if (!e.target.classList || !e.target.classList.contains('tep-rf-q')) return;
+      body._tepWs.q = e.target.value; body._tepWs.qOpen = true;
+      tepWsSearchApply(body);
+    });
+    body.addEventListener('change', (e) => {
+      const t = e.target;
+      if (t && t.getAttribute && t.getAttribute('data-ws-act') === 'testers') host.testers(!!t.checked);
+    });
+    body.addEventListener('keydown', (e) => {
+      const t = e.target;
+      if (t.classList && t.classList.contains('tep-rf-q')) {
+        if (e.key === 'Escape' && t.value) { e.preventDefault(); e.stopPropagation(); t.value = ''; body._tepWs.q = ''; tepWsSearchApply(body); t.blur(); }
+        else if (e.key === 'Enter') {
+          e.preventDefault();
+          const first = body.querySelector('.tep-rf-hit[data-bssid]');
+          if (first) { body._tepWs.qOpen = false; tepWsSelect(body, first.getAttribute('data-bssid')); }
+        } else if (e.key === 'ArrowDown') { const first = body.querySelector('.tep-rf-hit'); if (first) { e.preventDefault(); first.focus(); } }
+        return;
+      }
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const el = t.closest ? t.closest('.tep-rf-rail [data-bssid][role="button"], .tep-rf-hit[data-bssid]') : null;
+      if (!el) return;
+      e.preventDefault();
+      if (el.classList.contains('tep-rf-hit')) body._tepWs.qOpen = false;
+      tepWsSelect(body, tepWsKeyOf(el.getAttribute('data-bssid')));
+    });
+    body.addEventListener('click', (e) => {
+      if (!e.target.closest || !e.target.closest('.tep-rf-rail')) return;
+      const tab = e.target.closest('[data-rf-metric]');
+      if (tab) {
+        e.preventDefault();
+        tepRfPerfMetric = tab.getAttribute('data-rf-metric');
+        host.rail();
+        return;
+      }
+      const wat = e.target.closest('[data-ws-wat]');
+      if (wat) { e.preventDefault(); host.openWat(wat.getAttribute('data-ws-wat'), wat.getAttribute('data-ssid')); return; }
+      const act = e.target.closest('[data-rf-act], [data-ws-act]');
+      if (act) {
+        const what = act.getAttribute('data-rf-act') || act.getAttribute('data-ws-act');
+        if (what === 'testers') return;   // the checkbox; handled on change
+        e.preventDefault();
+        if (what === 'close') tepWsSelect(body, null);
+        else if (what === 'qclear') { body._tepWs.q = ''; body._tepWs.qOpen = false; tepWsSearchApply(body); const qi = body.querySelector('.tep-rf-q'); if (qi) { qi.value = ''; qi.focus(); } }
+        else if (what === 'names') { const S = body._tepWs.site; tepApNamesDialog({ bssids: S ? [].concat(...S.apOrder.map((a) => a.radios.map((r) => r.bssid))) : [] }); }
+        else if (what === 'rf') host.openRf(act.getAttribute('data-mid'));
+        return;
+      }
+      if (e.target.closest('a') || e.target.closest('label')) return;
+      const k = keyAt(e.target);
+      if (!k) return;
+      if (e.target.closest('.tep-rf-hit')) body._tepWs.qOpen = false;
+      // Inside the pinned detail only a key that leads somewhere else moves the pin.
+      if (e.target.closest('.tep-rf-pin') && e.target.closest('.tep-rf-pin') === e.target.closest('[data-bssid]')) return;
+      tepWsSelect(body, k);
+    });
+  }
+  /** The SSID pull-down for the site view: every SSID at the site, with its
+   *  clients and access points. */
+  function tepWsSsidMenuHtml(full, focus) {
+    const esc = (v) => tepEscapeHtmlText(String(v == null ? '' : v)).replace(/"/g, '&quot;');
+    const ck = '<span class="sm-ck" aria-hidden="true">\u2713</span>';
+    let h = '<button type="button" role="menuitemradio" aria-checked="' + (focus === '*') + '" class="sm-all' + (focus === '*' ? ' is-on' : '') + '" data-ssid="*">'
+      + '<span class="sm-nm">All SSIDs at this site</span><span class="sm-n">' + full.ssidCount + '</span>' + (focus === '*' ? ck : '') + '</button>';
+    for (const s of full.ssids) {
+      const on = focus === s.ssid;
+      const nAp = new Set(s.bssids.map((b) => tepApKey(b.bssid))).size;
+      h += '<div class="sm-sec"><button type="button" role="menuitemradio" aria-checked="' + on + '" class="sm-ssid' + (on ? ' is-on' : '') + '" data-ssid="' + esc(s.ssid) + '">'
+        + '<span class="sm-ic">' + tepWatWifiSvg(14) + '</span><span class="sm-nm">' + esc(s.ssid) + '</span>'
+        + '<span class="sm-n">' + s.clientCount + ' client' + (s.clientCount === 1 ? '' : 's') + ' \u00b7 ' + nAp + ' AP' + (nAp === 1 ? '' : 's') + '</span>' + (on ? ck : '') + '</button></div>';
+    }
+    return h;
+  }
+
   function tepOpenWirelessTopoView(opts) {
     opts = opts || {};
     const esc = tepEscapeHtmlText;
     tepDevtopoScopeMachineIds = opts.scopeIds || null;
     tepDevtopoSubnetPubNum = opts.pubNum != null ? opts.pubNum : null;
     tepCloseDeviceTopoView();
+    // What the title line says the view is "at": the site's label, or the
+    // agent it was opened from.
+    const siteLbl = opts.siteLabel != null ? String(opts.siteLabel)
+      : String(opts.title || '').replace(/^Wireless(?: Active Testing)?\s*\u00b7\s*/, '').replace(/^Wireless topology$/, '');
+    const showBy = siteLbl && siteLbl !== opts.onlySsid;
+    // The SSID in focus: '*' every SSID, a name, or null = the default scope
+    // (the SSIDs of the agent the view was opened from).
+    let focus = opts.onlySsid != null ? String(opts.onlySsid) : (opts.agentId ? null : '*');
     const overlay = document.createElement('div');
-    overlay.className = 'tep-devtopo-overlay';
+    overlay.className = 'tep-devtopo-overlay tep-rf-overlay tep-ws-overlay';
     const backIcon = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>';
     const closeIcon = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
     overlay.innerHTML = '<div class="tep-devtopo-panel">'
       + '<div class="tep-devtopo-head">'
       + '<button type="button" class="tep-devtopo-btn tep-devtopo-back" title="Close">' + backIcon + 'Back</button>'
-      + '<div><div class="tep-devtopo-eyebrow">Wireless · endpoint agents</div>'
-      + '<div class="tep-devtopo-title">' + esc(opts.title || 'Wireless topology') + '</div>'
-      + '<div class="tep-devtopo-sub" id="tep-wtopo-sub">Importing topology metrics…</div></div>'
-      + '<div class="tep-devtopo-head-right">'
-      + '<div class="tep-wtopo-search"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>'
-      + '<input type="search" id="tep-wtopo-search-in" placeholder="Search agents / SSID…" autocomplete="off" spellcheck="false"></div>'
-      + '<button type="button" class="tep-devtopo-btn tep-devtopo-close" title="Close">' + closeIcon + '</button>'
-      + '</div></div>'
-      + '<div class="tep-devtopo-canvas"><div class="tep-devtopo-stage"></div></div>'
+      + '<div class="tep-rf-head-l"><div class="tep-devtopo-eyebrow">Wireless \u00b7 clients at this site</div>'
+      + '<div class="tep-devtopo-title tep-rf-ssid-row">' + tepRfSsidPickHtml(focus === '*' ? '*' : (focus || '*'), 'The SSID in focus - choose another')
+      + (showBy ? '<span class="tep-rf-by">' + (opts.agentId ? 'around ' : 'at ') + '<b>' + esc(siteLbl) + '</b></span>' : '') + '</div>'
+      + '<div class="tep-devtopo-sub" id="tep-wtopo-sub">Reading the last ' + tepWirelessWindowPhrase() + ' of Wi-Fi data\u2026</div></div>'
+      + '<div class="tep-devtopo-head-right"><button type="button" class="tep-devtopo-btn tep-devtopo-close" title="Close">' + closeIcon + '</button></div>'
+      + '</div>'
+      + '<div class="tep-devtopo-body tep-rf-body tep-ws-body"><div class="tep-devtopo-canvas"><div class="tep-devtopo-stage"></div></div>'
+      + '<div class="tep-rf-rail tep-ws-rail"><div class="tep-rf-block tep-ws-wait"><div class="tep-rf-hd">At this site</div><div class="tep-rf-foot">Reading\u2026</div></div></div></div>'
       + '</div><div class="tep-devtopo-tip" role="tooltip"></div>';
     tepWtopoCollapsed = new Set(); tepWtopoSearch = '';
     tepWtopoResetLayout();   // slots are per-view; never carry them across sites
@@ -27787,22 +28686,86 @@
     overlay._tepWireless = true;
     // Opening transition — same radar-sweep whoosh as the map's own open/close.
     try { tepEnsureAudioCtx(); tepPlayRadarSweep(0.55); } catch (_) { /* audio is decorative */ }
-    { const si = overlay.querySelector('#tep-wtopo-search-in'); if (si) si.addEventListener('input', (e) => { tepWtopoSearch = e.target.value; if (tepWtopoRepaint) tepWtopoRepaint(); }); }
     overlay.querySelector('.tep-devtopo-close').addEventListener('click', tepCloseDeviceTopoView);
     overlay.querySelector('.tep-devtopo-back').addEventListener('click', tepCloseDeviceTopoView);
     const canvas = overlay.querySelector('.tep-devtopo-canvas');
+    const body = overlay.querySelector('.tep-ws-body');
+    body._tepWs = { sel: null, hot: undefined, q: '', qOpen: false, site: null };
     tepAttachDevtopoPanZoom(canvas, overlay.querySelector('.tep-devtopo-stage'));
+    tepRfRailAttach(body);
     let model = { ssids: [], clientCount: 0, ssidCount: 0, bssidCount: 0 };
     let painted = false;
-    const paint = (reflow) => { if (tepDeviceTopoEl === overlay) { tepPaintWirelessTopo(canvas, model, reflow); painted = true; } };
-    tepWtopoRepaint = paint;
+    // Testing APs: off the board unless the switch says otherwise.
+    const keep = (r) => tepWsShowTesters || !tepWsIsTester(r);
+    const testers = () => {
+      const by = tepEpWirelessCache && tepEpWirelessCache.byMachineId;
+      const scope = opts.scopeIds;
+      const groups = new Map(); let count = 0;
+      if (by) for (const r of by.values()) {
+        if (scope && scope.size && !scope.has(r.machineId)) continue;
+        if (!tepWsIsTester(r)) continue;
+        count++;
+        tepWatSsidNote(r.machineId, r);
+        const ag = { id: String(r.machineId), name: r.name || String(r.machineId) };
+        for (const e of tepWatSsidsOfRec(r)) {
+          if (!groups.has(e.ssid)) groups.set(e.ssid, []);
+          groups.get(e.ssid).push(ag);
+        }
+      }
+      return { count, groups: [...groups.entries()].map(([ssid, agents]) => ({ ssid, agents })).sort((a, b) => (b.agents.length - a.agents.length) || (a.ssid === '' ? 1 : b.ssid === '' ? -1 : a.ssid.localeCompare(b.ssid))) };
+    };
+    const railNow = () => {
+      if (tepDeviceTopoEl !== overlay) return;
+      const S = tepWsSite(model, tepWtopoLayout);
+      body._tepWs.site = S;
+      const perfInfo = tepWsPerfInfo(S);
+      body._tepRf = { info: perfInfo, rec: null, pfAt: undefined };   // for the charts' minute readout
+      const rail = body.querySelector('.tep-rf-rail');
+      const top = rail ? rail.scrollTop : 0;
+      const qi = rail ? rail.querySelector('.tep-rf-q') : null;
+      const hadFocus = !!(qi && document.activeElement === qi);
+      if (rail) rail.outerHTML = tepWsRailHtml(S, testers());
+      const rail2 = body.querySelector('.tep-rf-rail');
+      if (rail2) {
+        rail2.scrollTop = top;
+        const q2 = rail2.querySelector('.tep-rf-q');
+        if (q2) { q2.value = body._tepWs.q || ''; if (hadFocus) q2.focus(); }
+      }
+      tepWsApply(body, false);
+    };
+    const paint = (reflow) => {
+      if (tepDeviceTopoEl !== overlay) return;
+      tepPaintWirelessTopo(canvas, model, reflow); painted = true;
+      tepWsApply(body, false);
+    };
+    // Called when access points are renamed, so the names reach the rail too.
+    tepWtopoRepaint = () => { paint(); railNow(); };
+    tepWsBind(body, {
+      rail: railNow,
+      openRf: (id) => {
+        const by = tepEpWirelessCache && tepEpWirelessCache.byMachineId;
+        const rec = by && by.get(String(id));
+        if (!rec) return;
+        if (tepWsIsTester(rec)) tepOpenWatForAgent(String(id));
+        else tepOpenAgentApView(rec);
+      },
+      openWat: (id, ssid) => tepOpenWatForAgent(id, ssid != null ? { ssid } : null),
+      testers: (on) => { tepWsShowTesters = on; rebuild(); },
+    });
     // A window resize is a user action where re-shaping the grid is expected and
     // not jarring, so that is the ONE path allowed to re-derive the column count.
     // Data arriving never reflows.
     const onResize = () => paint(true);
     window.addEventListener('resize', onResize);
     overlay._tepOnResize = onResize;
-    const updateSub = () => { const s = overlay.querySelector('#tep-wtopo-sub'); if (s) s.textContent = model.clientCount + ' client' + (model.clientCount === 1 ? '' : 's') + ' · ' + model.ssidCount + ' SSID' + (model.ssidCount === 1 ? '' : 's') + ' · ' + model.bssidCount + ' BSSID' + (model.bssidCount === 1 ? '' : 's'); };
+    const updateSub = () => {
+      const s = overlay.querySelector('#tep-wtopo-sub'); if (!s) return;
+      const n = (v, w) => v + ' ' + w + (v === 1 ? '' : 's');
+      const nAp = new Set(); for (const x of model.ssids) for (const b of x.bssids) nAp.add(tepApKey(b.bssid));
+      const t = testers().count;
+      s.textContent = (model.clientCount ? n(model.clientCount, 'client') : 'No clients') + ' \u00b7 ' + n(nAp.size, 'access point') + ' \u00b7 ' + n(model.ssidCount, 'SSID')
+        + ' \u00b7 last ' + tepWirelessWindowPhrase() + (t && !tepWsShowTesters ? ' \u00b7 ' + n(t, 'testing AP') + ' listed on the right' : '');
+    };
     // Inject the loading state SYNCHRONOUSLY. It used to live in a double-rAF, but
     // with a warm cache / progressive paint the data could resolve and paint the
     // board first, then the deferred rAF would overwrite it with the loader again
@@ -27825,39 +28788,66 @@
       try { tepPlaySonarPing(0.5); } catch (_) { /* */ }
       try { tepWtopoFireScreenPulse(); } catch (_) { /* */ }
     }); });
-    // Which SSIDs this view is scoped to: null for everything in scope, or a
-    // Set. For the single-agent entry it is EVERY SSID that agent has used, not
-    // the one it happens to be on now - that value is overwritten by each newer
-    // round, so scoping to it swapped the entire board mid-load whenever the
-    // agent had roamed. The set only ever GROWS, so a later round can never
-    // take an SSID away. CONFIRMED via user request.
+    // Which SSIDs the default scope covers: everything, or for the
+    // single-agent entry EVERY SSID that agent has used, not the one it happens
+    // to be on now - that value is overwritten by each newer round, so scoping
+    // to it swapped the entire board mid-load whenever the agent had roamed.
+    // The set only ever GROWS, so a later round can never take an SSID away.
+    // CONFIRMED via user request.
     let ssidScope = null;
     const resolveSsids = () => {
-      if (opts.onlySsid != null) return new Set([opts.onlySsid]);
       if (!opts.agentId) return null;
       const rec = tepEpWirelessCache && tepEpWirelessCache.byMachineId.get(String(opts.agentId));
       if (!rec) return ssidScope;
       const out = ssidScope ? new Set(ssidScope) : new Set();
-      if (rec.roam instanceof Map) for (const rp of rec.roam.values()) if (rp) out.add(rp.ssid || 'Hidden SSID');
+      if (rec.roam && typeof rec.roam.values === 'function') for (const rp of rec.roam.values()) if (rp) out.add(rp.ssid || 'Hidden SSID');
       if (!out.size) out.add(rec.ssid || 'Hidden SSID');
       ssidScope = out;
       return out;
     };
-    const ssidScopeTitle = (set) => {
-      if (!set || !set.size) return '';
+    const ssidFilter = () => focus === '*' ? null : focus != null ? new Set([focus]) : resolveSsids();
+    const pickLabel = () => {
+      if (focus === '*') return 'All SSIDs';
+      if (focus != null) return focus;
+      const set = resolveSsids();
+      if (!set || !set.size) return 'All SSIDs';
       const names = [...set].sort();
-      return names.length <= 2 ? names.join(' · ') : names.length + ' SSIDs';
+      return names.length <= 2 ? names.join(' \u00b7 ') : names.length + ' SSIDs';
+    };
+    const setPick = () => { const nm = overlay.querySelector('.tep-rf-ssid-pick .sp-nm'); if (nm) nm.textContent = pickLabel(); };
+    const build = () => {
+      const m = tepBuildWirelessTopo(opts.scopeIds, ssidFilter(), tepWtopoLayout && tepWtopoLayout.seen, keep);
+      m.hiddenTesters = tepWsShowTesters ? 0 : testers().count;
+      return m;
+    };
+    // Frame what is drawn, centred, at no more than 1x.
+    const fitNodes = () => {
+      if (!canvas) return;
+      canvas._tepUserZoomed = false;
+      const b = canvas._tepContentBox;
+      if (b && canvas._tepPZfitBox) canvas._tepPZfitBox(b.x, b.y, b.w, b.h);
+      else if (canvas._tepPZfit && canvas._tepContentW) canvas._tepPZfit(canvas._tepContentW, canvas._tepContentH);
+    };
+    // A change of SSID focus or of the testers switch is a different board:
+    // the layout starts over and the board is fitted once.
+    const rebuild = () => {
+      if (tepDeviceTopoEl !== overlay) return;
+      tepWtopoResetLayout();
+      model = build();
+      if (tepWtopoLayout) tepWtopoLayout.sig = tepWtopoModelSig(model);
+      if (canvas) canvas._tepUserZoomed = false;
+      setPick(); updateSub(); paint(true); railNow();
+      fitNodes();
     };
     // Paint the board the moment the first sample lands (progressive), so the
     // scan never appears to hang while later rounds trickle in.
     let firstPaint = false;
     const onRound = () => {
       if (tepDeviceTopoEl !== overlay) return;
-      const ssids = resolveSsids();
-      const m = tepBuildWirelessTopo(opts.scopeIds, ssids, tepWtopoLayout && tepWtopoLayout.seen);
+      const m = build();
       if (!m.clientCount) return;   // keep the scan animation until there's something to show
       model = m;
-      if (opts.agentId && ssids) { const t = overlay.querySelector('.tep-devtopo-title'); if (t) t.textContent = 'Wireless · ' + ssidScopeTitle(ssids); }
+      setPick();
       if (overlay._tepScanStop) overlay._tepScanStop();   // stop the code-rain before the board replaces it
       // Repaint ONLY when the set of SSIDs / radios / clients actually changed.
       // Every one of the 20 sample rounds used to repaint, even when it carried
@@ -27868,10 +28858,43 @@
       const L = tepWtopoLayout;
       if (L && L.sig === sig) return;
       if (L) { L.sig = sig; L.paints++; }
-      updateSub(); paint();
+      updateSub(); paint(); railNow();
       log(`Wireless topo: paint ${L ? L.paints : '?'} — ${m.ssidCount} SSID(s), ${m.bssidCount} radio(s), ${m.clientCount} client(s)`, 'tep-log-info');
       if (!firstPaint) { firstPaint = true; try { tepPlaySignalLock(0.7); } catch (_) { /* */ } }
     };
+    // The SSID pull-down.
+    const pick = overlay.querySelector('.tep-rf-ssid-pick'), menu = overlay.querySelector('.tep-rf-ssid-menu');
+    const menuOpen = () => !!(menu && !menu.hidden);
+    const menuClose = () => { if (!menuOpen()) return false; menu.hidden = true; pick.setAttribute('aria-expanded', 'false'); return true; };
+    if (pick && menu) {
+      pick.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (menuOpen()) { menuClose(); return; }
+        menu.innerHTML = tepWsSsidMenuHtml(tepBuildWirelessTopo(opts.scopeIds, null, null, keep), focus);
+        menu.hidden = false; pick.setAttribute('aria-expanded', 'true');
+        const first = menu.querySelector('.is-on') || menu.querySelector('button');
+        if (first) first.focus();
+      });
+      menu.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const b = e.target.closest('[data-ssid]');
+        if (!b) return;
+        const ss = b.getAttribute('data-ssid');
+        menuClose(); pick.focus();
+        if (ss === focus) return;
+        focus = ss;
+        try { tepPlaySignalLock(0.35); } catch (_) { /* */ }
+        rebuild();
+      });
+      menu.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+        const items = [...menu.querySelectorAll('button')];
+        const i = items.indexOf(document.activeElement);
+        const n = items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length];
+        if (n) { e.preventDefault(); n.focus(); }
+      });
+      overlay.addEventListener('click', (e) => { if (!e.target.closest('.tep-rf-ssid-wrap')) menuClose(); });
+    }
     // Held for the whole scan so progressive paints never zoom-to-fit; the
     // settle block below clears it and does one deliberate fit.
     if (canvas) canvas._tepWlLoading = true;
@@ -27883,29 +28906,34 @@
         if (overlay._tepScanStop) overlay._tepScanStop();
         if (canvas) canvas._tepWlLoading = false;
         if (tepDeviceTopoEl !== overlay) return;
-        const ssids = resolveSsids();
-        if (opts.agentId && ssids) { const t = overlay.querySelector('.tep-devtopo-title'); if (t) t.textContent = 'Wireless · ' + ssidScopeTitle(ssids); }
-        model = tepBuildWirelessTopo(opts.scopeIds, ssids, tepWtopoLayout && tepWtopoLayout.seen);
+        model = build();
+        setPick();
         // Unconditional: this is the settle paint. Nothing new may have arrived
         // in the last rounds, but every client's final SNR lands here, so this
         // is the one place positions are allowed to move without a set change.
         if (tepWtopoLayout) tepWtopoLayout.sig = tepWtopoModelSig(model);
-        updateSub(); paint();
+        updateSub(); paint(); railNow();
         // Centre the finished board. paint() only re-fits when the content box
         // changed AND the user has not taken over the view; this is the one
         // moment it should fit regardless - loading is done, and where the board
         // has ended up is rarely where it started.
         // CONFIRMED via user request ("center when done loading").
-        if (canvas && canvas._tepPZfit && canvas._tepContentW) {
-          canvas._tepUserZoomed = false;
-          canvas._tepPZfit(canvas._tepContentW, canvas._tepContentH);
-        }
+        fitNodes();
         // Signal-lock chirp once the board resolves with real clients (if the
         // progressive path didn't already fire it).
         if (model.clientCount && !firstPaint) { firstPaint = true; try { tepPlaySignalLock(0.7); } catch (_) { /* */ } }
       })
       .catch(() => { if (overlay._tepScanTimer) { clearInterval(overlay._tepScanTimer); overlay._tepScanTimer = null; } if (canvas) canvas._tepWlLoading = false; const s = overlay.querySelector('#tep-wtopo-sub'); if (s) s.textContent = 'Could not load wireless data.'; });
-    tepDeviceTopoKeyHandler = (e) => { if (e.key === 'Escape') { e.stopPropagation(); tepCloseDeviceTopoView(); } };
+    tepDeviceTopoKeyHandler = (e) => {
+      if (e.key !== 'Escape') return;
+      const a = document.activeElement;
+      // Escape in a filled-in search clears the search (its own handler).
+      if (a && a.classList && a.classList.contains('tep-rf-q') && a.value) return;
+      // An open SSID pull-down takes the first Escape, then a pinned item.
+      if (menuOpen()) { e.stopPropagation(); menuClose(); if (pick) pick.focus(); return; }
+      if (body._tepWs && body._tepWs.sel) { e.stopPropagation(); tepWsSelect(body, null); return; }
+      e.stopPropagation(); tepCloseDeviceTopoView();
+    };
     document.addEventListener('keydown', tepDeviceTopoKeyHandler, true);
   }
 
@@ -27932,7 +28960,7 @@
     if (!scope.size) scope.add(String(agentId));
     // Open immediately in the loading state (the poll can take a moment); the view
     // fetches, resolves this agent's SSID, then paints — no blank delay after click.
-    tepOpenWirelessTopoView({ scopeIds: scope, pubNum: tepIpToNum(siteIp), agentId: String(agentId), title: 'Wireless topology' });
+    tepOpenWirelessTopoView({ scopeIds: scope, pubNum: tepIpToNum(siteIp), agentId: String(agentId), title: 'Wireless topology', siteLabel: agent && agent.name ? agent.name : '' });
   }
 
   /** Agent-centric RF radar: the client sits at the centre and every access
@@ -28044,11 +29072,15 @@
   /** One colour per BSSID, stable across the timeline, the table and the
    *  pinned detail - the same index the timeline has always used. */
   function tepRfApColor(info, bssid) {
+    // A view whose colours mean something else (the site view colours by
+    // physical access point) hands its own mapping in.
+    if (info && typeof info.colorOf === 'function') return info.colorOf(bssid);
     const i = ((info && info.aps) || []).findIndex((a) => a.bssid === bssid);
     return TEP_RF_AP_PALETTE[(i < 0 ? 0 : i) % TEP_RF_AP_PALETTE.length];
   }
-  function tepRfHeadSubText(info) {
+  function tepRfHeadSubText(info, focus) {
     const s = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+    if (info.wat && focus != null && focus !== '*') return s(info.bssids, 'BSSID') + ' tested on this SSID \u00b7 last ' + tepWirelessWindowPhrase(info.win);
     return info.wat
       ? s(info.bssids, 'BSSID') + ' tested \u00b7 ' + s(info.ssids, 'SSID') + ' \u00b7 last ' + tepWirelessWindowPhrase(info.win)
       : s(info.bssids, 'access point') + ' \u00b7 ' + s(info.ssids, 'SSID') + ' \u00b7 ' + s(info.handoffs, 'handoff') + ' in the last ' + tepWirelessWindowPhrase(info.win);
@@ -28249,10 +29281,10 @@
     const hubHay = [rec && rec.name, info && info.wat ? 'testing ap tester agent eye' : 'client agent', rec && rec.platform].join(' ').toLowerCase();
     return { aps, hub: test(hubHay, '', null) };
   }
-  function tepRfSearchHtml() {
+  function tepRfSearchHtml(placeholder, label) {
     return '<div class="tep-rf-search"><div class="rs-box">'
       + '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>'
-      + '<input type="text" class="tep-rf-q" placeholder="Search APs: name, MAC, SSID, channel, band…" autocomplete="off" spellcheck="false" aria-label="Search access points in this view">'
+      + '<input type="text" class="tep-rf-q" placeholder="' + (placeholder || 'Search APs: name, MAC, SSID, channel, band…') + '" autocomplete="off" spellcheck="false" aria-label="' + (label || 'Search access points in this view') + '">'
       + '<span class="rs-n" aria-live="polite"></span>'
       + '<button type="button" class="rs-x" data-rf-act="qclear" aria-label="Clear the search" hidden>✕</button></div>'
       + '<div class="tep-rf-hits" role="listbox"></div></div>';
@@ -28583,7 +29615,7 @@
     const N = (info.win || TEP_EP_WIRELESS_SAMPLES) - 1;
     const ax = [N, Math.round(N * .75), Math.round(N * .5), Math.round(N * .25), 0].map((mm) => '<span>' + tepRfClock(info, mm) + '</span>').join('');
     return '<div class="tep-rf-block tep-rf-perf" data-metric="' + m.key + '">'
-      + '<div class="tep-rf-hd">' + (info.wat ? 'Performance by BSSID' : 'Performance by access point')
+      + '<div class="tep-rf-hd">' + (info.perfTitle || (info.wat ? 'Performance by BSSID' : 'Performance by access point'))
       + '<span class="tep-rf-hd-n tep-rf-pf-at" data-idle="' + esc(m.label + ' \u00b7 ' + m.unit) + '">' + esc(m.label + ' \u00b7 ' + m.unit) + '</span></div>'
       + tabs
       + '<div class="tep-rf-pf-rows">' + rows + '</div>'
@@ -29514,6 +30546,7 @@
     const order = new Map();
     (info.aps || []).forEach((a, i) => order.set(a.bssid, i));
     const colOf = (b) => b == null ? 'transparent'
+      : (typeof info.colorOf === 'function') ? info.colorOf(b)
       : TEP_RF_AP_PALETTE[(order.has(b) ? order.get(b) : 0) % TEP_RF_AP_PALETTE.length];
     let prev = null;
     const cells = seq.map((b, j) => {
@@ -29645,12 +30678,107 @@
       url: id != null ? buildEndpointAgentViewUrl({ id }) : '',
     };
   }
-  function tepOpenAgentApView(rec) {
+  /** A testing AP's record narrowed to ONE SSID: only that network's BSSIDs,
+   *  and the rounds spent testing any other network become gaps. When the
+   *  newest round tested another network, the "current link" fields are taken
+   *  from the newest round on this one, from the per-BSSID series. Returns the
+   *  record itself when there is nothing to narrow ('*' = every SSID). */
+  function tepWatFocusRec(rec, ssid) {
+    if (!rec || ssid == null || ssid === '*' || !rec.roam || typeof rec.roam.entries !== 'function') return rec;
+    const roam = new Map();
+    for (const [b, r] of rec.roam) if (r && (r.ssid || '') === ssid) roam.set(b, r);
+    if (!roam.size || roam.size === rec.roam.size) return rec;
+    const bh = Array.isArray(rec.bssidHistory) ? rec.bssidHistory.map((b) => (b && roam.has(b)) ? b : null) : rec.bssidHistory;
+    const hist = (Array.isArray(rec.history) && Array.isArray(bh)) ? rec.history.map((q, i) => (bh[i] ? q : null)) : rec.history;
+    const out = Object.assign({}, rec, { roam, bssidHistory: bh, history: hist, ssid, _tepFocusSsid: ssid });
+    if (!roam.has(rec.bssid)) {
+      const k = Array.isArray(bh) ? bh.findIndex(Boolean) : -1;
+      const r = k >= 0 ? roam.get(bh[k]) : roam.values().next().value;
+      const at = (key) => (k >= 0 && r.ser && Array.isArray(r.ser[key])) ? r.ser[key][k] : null;
+      Object.assign(out, {
+        bssid: r.bssid, channel: r.channel, phyMode: r.phyMode, vendor: r.vendor,
+        quality: k >= 0 && Array.isArray(rec.history) ? rec.history[k] : null,
+        rssi: at('rssi'), snr: at('snr'), noise: at('noise'), txRate: at('tx'), linkSpeed: at('tx'),
+        throughput: at('thr'), retrans: at('retr'),
+        // Counters the series do not keep: unknown for this network's newest round.
+        roamEvents: null, chanSwaps: null, connFails: null, score: null,
+        _curOff: k >= 0 ? k : Infinity,
+      });
+    }
+    return out;
+  }
+  function tepRfSsidPickLabel(focus) { return focus === '*' ? 'All SSIDs' : tepWatSsidLabel(focus); }
+  function tepRfSsidPickHtml(focus, title) {
+    const esc = tepEscapeHtmlText;
+    return '<span class="tep-rf-ssid-wrap"><button type="button" class="tep-rf-ssid-pick" aria-haspopup="menu" aria-expanded="false" title="' + esc(title || 'The SSID in focus - choose another, or another testing AP') + '">'
+      + '<span class="sp-wifi">' + tepWatWifiSvg(16) + '</span><span class="sp-nm">' + esc(tepRfSsidPickLabel(focus)) + '</span>'
+      + '<svg class="sp-caret" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>'
+      + '<div class="tep-rf-ssid-menu" role="menu" hidden></div></span>';
+  }
+  /** The pull-down: every SSID the testing APs test, each with its APs, the
+   *  same grouping as the map's green list. This AP's own SSIDs come first. */
+  function tepRfSsidMenuHtml(agentId, agentName, own, focus) {
+    const esc = (v) => tepEscapeHtmlText(String(v == null ? '' : v)).replace(/"/g, '&quot;');
+    const me = String(agentId);
+    const g = tepWatSsidGroups();
+    const groups = new Map(g.groups.map((x) => [x.ssid, x.agents.slice()]));
+    const meAgent = tepEndpointAgentById(me) || { id: me, name: agentName };
+    for (const e of own) {
+      if (!groups.has(e.ssid)) groups.set(e.ssid, []);
+      const l = groups.get(e.ssid);
+      if (!l.some((a) => String(a.id) === me)) l.unshift(meAgent);
+    }
+    const ownSet = new Set(own.map((e) => e.ssid));
+    const order = own.map((e) => e.ssid).concat(g.groups.map((x) => x.ssid).filter((x) => !ownSet.has(x)));
+    const ck = '<span class="sm-ck" aria-hidden="true">✓</span>';
+    let h = '';
+    if (own.length > 1) {
+      h += '<button type="button" role="menuitemradio" aria-checked="' + (focus === '*') + '" class="sm-all' + (focus === '*' ? ' is-on' : '') + '" data-ssid="*" data-agent="' + esc(me) + '">'
+        + '<span class="sm-nm">All SSIDs this AP tested</span><span class="sm-n">' + own.length + '</span>' + (focus === '*' ? ck : '') + '</button>';
+    }
+    for (const ssid of order) {
+      const agents = groups.get(ssid) || [];
+      const mine = ownSet.has(ssid);
+      const pickAgent = mine ? me : (agents[0] ? String(agents[0].id) : me);
+      const on = mine && focus === ssid;
+      h += '<div class="sm-sec"><button type="button" role="menuitemradio" aria-checked="' + on + '" class="sm-ssid' + (on ? ' is-on' : '') + (ssid ? '' : ' is-hidden-ssid') + '" data-ssid="' + esc(ssid) + '" data-agent="' + esc(pickAgent) + '">'
+        + '<span class="sm-ic">' + tepWatWifiSvg(14) + '</span><span class="sm-nm">' + esc(tepWatSsidLabel(ssid)) + '</span>'
+        + '<span class="sm-n">' + agents.length + ' AP' + (agents.length === 1 ? '' : 's') + '</span>' + (on ? ck : '') + '</button>';
+      for (const a of agents) {
+        const isMe = String(a.id) === me;
+        const aOn = isMe && focus === ssid;
+        const live = !!(a.lastSeenMs && (Date.now() - a.lastSeenMs) < TEP_WAT_ONLINE_MS);
+        h += '<button type="button" role="menuitemradio" aria-checked="' + aOn + '" class="sm-ap' + (aOn ? ' is-on' : '') + '" data-ssid="' + esc(ssid) + '" data-agent="' + esc(a.id) + '"'
+          + ' title="' + (isMe ? 'This testing AP' : 'Open ' + esc(a.name || a.id)) + ' on ' + esc(tepWatSsidLabel(ssid)) + '">'
+          + '<i class="sm-dot' + (live ? ' is-on' : '') + '"></i><span class="sm-nm">' + esc(a.name || a.id) + '</span>'
+          + (isMe ? '<span class="sm-me">this AP</span>' : '') + (aOn ? ck : '') + '</button>';
+      }
+      h += '</div>';
+    }
+    if (tepWatSsidInflight || !tepWatSsidFresh()) {
+      h += '<div class="sm-reading"><i class="sm-spin" aria-hidden="true"></i>Finding the SSIDs the other testing APs test…</div>';
+    }
+    return h;
+  }
+  function tepOpenAgentApView(rec, opts) {
     // The roster is the authority on whether this is a testing AP; the poll
     // record's own platform string is the fallback.
     const rosterAgent = tepEndpointAgentById(rec && rec.machineId);
     if (rec && rec.wat !== true && tepIsWatAgent(rosterAgent)) rec.wat = true;
-    const info = tepClientRoamInfo(rec);
+    // A testing AP is viewed one SSID at a time: the SSID in focus is the
+    // pull-down at the top left. CONFIRMED via user request. Default: the
+    // SSID asked for (the map list's section), else the one tested last.
+    const isWat = tepIsWatRec(rec);
+    let own = isWat ? tepWatSsidsOfRec(rec) : [];
+    if (isWat) tepWatSsidNote(rec.machineId, rec);
+    const pickFocus = (want, list) => {
+      if (!list.length) return null;
+      if (want === '*' && list.length > 1) return '*';
+      if (want != null && list.some((e) => e.ssid === want)) return want;
+      return list[0].ssid;
+    };
+    let focus = pickFocus(opts && opts.ssid != null ? String(opts.ssid) : null, own);
+    const info = tepClientRoamInfo(tepWatFocusRec(rec, focus));
     if (!info.aps.length) return;
     const esc = tepEscapeHtmlText;
     tepCloseDeviceTopoView();
@@ -29661,14 +30789,16 @@
     overlay.innerHTML = '<div class="tep-devtopo-panel">'
       + '<div class="tep-devtopo-head">'
       + '<button type="button" class="tep-devtopo-btn tep-devtopo-back" title="Close">' + backIcon + 'Back</button>'
-      + '<div><div class="tep-devtopo-eyebrow">' + esc(tepRfEyebrowText(info)) + '</div>'
-      + '<div class="tep-devtopo-title">' + esc(rec.name) + '</div>'
-      + '<div class="tep-devtopo-sub">' + esc(tepRfHeadSubText(info)) + '</div></div>'
+      + '<div class="tep-rf-head-l"><div class="tep-devtopo-eyebrow">' + esc(tepRfEyebrowText(info)) + '</div>'
+      + (focus != null
+        ? '<div class="tep-devtopo-title tep-rf-ssid-row">' + tepRfSsidPickHtml(focus) + '<span class="tep-rf-by">tested by <b>' + esc(rec.name) + '</b></span></div>'
+        : '<div class="tep-devtopo-title">' + esc(rec.name) + '</div>')
+      + '<div class="tep-devtopo-sub">' + esc(tepRfHeadSubText(info, focus)) + '</div></div>'
       + '<div class="tep-devtopo-head-right"><button type="button" class="tep-devtopo-btn tep-devtopo-close" title="Close">' + closeIcon + '</button></div>'
       + '</div>'
       + '<div class="tep-devtopo-body tep-rf-body">'
       + '<div class="tep-devtopo-canvas"><div class="tep-devtopo-stage"></div></div>'
-      + tepRfRailHtml(rec, info)
+      + tepRfRailHtml(tepWatFocusRec(rec, focus), info)
       + '</div>'
       + '</div><div class="tep-devtopo-tip" role="tooltip"></div>';
     document.documentElement.appendChild(overlay);
@@ -29684,33 +30814,86 @@
     const facts = tepRfAgentFacts(rosterAgent, rec);
     // The record on screen can be replaced without reopening the view: when
     // the rest of the hour is read in, or an access point is given a name.
-    const cur = { rec, info };
-    tepRfBind(body, rec, info, facts);
+    // cur.full: the record as read; cur.rec: what is on screen (narrowed to
+    // the SSID in focus for a testing AP).
+    const cur = { full: rec, rec: tepWatFocusRec(rec, focus), info, focus };
+    tepRfBind(body, cur.rec, info, facts);
     const paint = () => { if (tepDeviceTopoEl === overlay) tepPaintAgentApView(canvas, cur.rec, cur.info); };
     const swap = (rec2) => {
       if (tepDeviceTopoEl !== overlay || !rec2) return;
-      if (cur.rec.wat === true) rec2.wat = true;
-      const info2 = tepClientRoamInfo(rec2);
+      if (cur.full.wat === true) rec2.wat = true;
+      let f = cur.focus;
+      if (f != null) { own = tepWatSsidsOfRec(rec2); tepWatSsidNote(rec2.machineId, rec2); f = pickFocus(f, own); }
+      const view = tepWatFocusRec(rec2, f);
+      const info2 = tepClientRoamInfo(view);
       if (!info2.aps.length) return;
-      cur.rec = rec2; cur.info = info2;
-      const sub = overlay.querySelector('.tep-devtopo-sub'); if (sub) sub.textContent = tepRfHeadSubText(info2);
+      cur.full = rec2; cur.rec = view; cur.info = info2; cur.focus = f;
+      const sub = overlay.querySelector('.tep-devtopo-sub'); if (sub) sub.textContent = tepRfHeadSubText(info2, f);
+      const nm = overlay.querySelector('.tep-rf-ssid-pick .sp-nm'); if (nm) nm.textContent = tepRfSsidPickLabel(f);
       const rail = body.querySelector('.tep-rf-rail');
       const top = rail ? rail.scrollTop : 0;
-      if (rail) rail.outerHTML = tepRfRailHtml(rec2, info2);
-      tepRfBind(body, rec2, info2, facts);
+      if (rail) rail.outerHTML = tepRfRailHtml(view, info2);
+      tepRfBind(body, view, info2, facts);
       const rail2 = body.querySelector('.tep-rf-rail'); if (rail2) rail2.scrollTop = top;
       paint();
     };
+    // The SSID pull-down.
+    const pick = overlay.querySelector('.tep-rf-ssid-pick'), menu = overlay.querySelector('.tep-rf-ssid-menu');
+    const menuOpen = () => !!(menu && !menu.hidden);
+    const menuFill = () => { if (menu) menu.innerHTML = tepRfSsidMenuHtml(cur.full.machineId, cur.full.name, own, cur.focus); };
+    const menuClose = () => { if (!menuOpen()) return false; menu.hidden = true; pick.setAttribute('aria-expanded', 'false'); return true; };
+    if (pick && menu) {
+      pick.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (menuOpen()) { menuClose(); return; }
+        menuFill(); menu.hidden = false; pick.setAttribute('aria-expanded', 'true');
+        // The other testing APs' SSIDs come from one shared read.
+        if (!tepWatSsidFresh() && tepWatAgents().length) {
+          tepWatSsidSurvey(false).then(() => {
+            if (!menuOpen() || tepDeviceTopoEl !== overlay) return;
+            // Refilling replaces the buttons; keep keyboard focus in the menu.
+            const had = menu.contains(document.activeElement);
+            menuFill();
+            if (had) { const f = menu.querySelector('.is-on') || menu.querySelector('button'); if (f) f.focus(); }
+          });
+        }
+        const first = menu.querySelector('.is-on') || menu.querySelector('button');
+        if (first) first.focus();
+      });
+      menu.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const b = e.target.closest('[data-ssid]');
+        if (!b) return;
+        const ss = b.getAttribute('data-ssid'), ag = b.getAttribute('data-agent');
+        menuClose(); pick.focus();
+        if (!ag || ag === String(cur.full.machineId)) {
+          if (ss === cur.focus) return;
+          cur.focus = ss;
+          try { tepPlaySignalLock(0.35); } catch (_) { /* */ }
+          swap(cur.full);
+        } else {
+          tepOpenWatForAgent(ag, { ssid: ss });
+        }
+      });
+      menu.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+        const items = [...menu.querySelectorAll('button')];
+        const i = items.indexOf(document.activeElement);
+        const n = items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length];
+        if (n) { e.preventDefault(); n.focus(); }
+      });
+      overlay.addEventListener('click', (e) => { if (!e.target.closest('.tep-rf-ssid-wrap')) menuClose(); });
+    }
     body._tepRfHost = {
-      refresh: () => swap(cur.rec),
+      refresh: () => swap(cur.full),
       // Read the minutes the sketch skipped. Rounds already read come from the
       // round store, so this pulls only what is missing.
       fill: () => {
         const id = String(cur.rec.machineId);
         const nx = tepRfDepthNext(cur.info);
         tepFetchEndpointWirelessMap(false, null, { scope: new Set([id]), depth: 'full', win: nx ? nx.win : undefined })
-          .then((cache) => { const r2 = cache && cache.byMachineId ? cache.byMachineId.get(id) : null; swap(r2 || cur.rec); })
-          .catch(() => swap(cur.rec));
+          .then((cache) => { const r2 = cache && cache.byMachineId ? cache.byMachineId.get(id) : null; swap(r2 || cur.full); })
+          .catch(() => swap(cur.full));
       },
     };
     tepWtopoRepaint = paint;
@@ -29725,6 +30908,8 @@
       if (e.key !== 'Escape') return;
       const a = document.activeElement;
       if (a && a.classList && a.classList.contains('tep-rf-q') && a.value) return;
+      // An open SSID pull-down takes the first Escape.
+      if (menuOpen()) { e.stopPropagation(); menuClose(); if (pick) pick.focus(); return; }
       e.stopPropagation(); tepCloseDeviceTopoView();
     };
     document.addEventListener('keydown', tepDeviceTopoKeyHandler, true);
@@ -29737,7 +30922,7 @@
    *  poll has settled, rather than repainted as each batch lands - a board
    *  that reshuffles while it loads was the thing to avoid. CONFIRMED via user
    *  request (a shortcut into Wireless Active Testing). */
-  function tepOpenWatForAgent(agentId) {
+  function tepOpenWatForAgent(agentId, opts) {
     if (agentId == null) return;
     const id = String(agentId);
     const agent = tepEndpointAgentById(id);
@@ -29777,7 +30962,8 @@
     const done = (cache) => {
       if (tepDeviceTopoEl !== overlay) return;   // closed, or another view was opened meanwhile
       const rec = cache && cache.byMachineId ? cache.byMachineId.get(id) : null;
-      if (rec && rec.roam && rec.roam.size) { rec.wat = true; tepOpenAgentApView(rec); return; }
+      if (rec && rec.roam && rec.roam.size) { rec.wat = true; tepWatSsidNote(id, rec); tepOpenAgentApView(rec, opts || null); return; }
+      tepWatSsidNote(id, null);
       // Nothing came back for this AP. Say so, and say the usual reasons.
       if (overlay._tepScanStop) overlay._tepScanStop();
       const sub = overlay.querySelector('#tep-wat-sub');
@@ -30267,6 +31453,11 @@
   }
   // At or above this, a trace's latency label shows without being asked.
   const TEP_TRACE_LABEL_MS = 50;
+  // Above this much loss (%), a trace marks the hop dropping packets. Below it,
+  // a fraction of a percent is a probe or two in a round - the source label
+  // still reports it, but it does not earn a red node on the line.
+  // CONFIRMED via user request.
+  const TEP_TRACE_NODE_LOSS_PCT = 1;
   const TEP_SAT_ALT_R = 1.0863;     // 550km over a 6371km Earth, in Earth radii
   const TEP_SAT_INC_DEG = 53;       // the shell's inclination
   const TEP_SAT_PERIOD_MIN = 95.5;  // one orbit
@@ -31827,9 +33018,14 @@
         path.style.setProperty('--tep-flow-speed', '0.9s');
         path.style.strokeWidth = strokeW.toFixed(2) + 'px';
         path.style.stroke = healthColor;   // health colour, always — estimated included
-        // Crisp health-coloured halo right on the line itself (replaces the CSS
-        // blue drop-shadow), so the stroke looks lit from within, not flat.
-        path.style.filter = `drop-shadow(0 0 2.5px ${glowCore}) drop-shadow(0 0 6px ${glowMid})`;
+        // No filter on this line. It is the one element that repaints every
+        // frame (its dashes march), and a drop-shadow here made the browser
+        // re-run two Gaussian blurs over each line's whole bounding box per
+        // frame - with a nationwide fan-out, most of the map, many times over.
+        // The CSS rule for .tep-livetest-flow already says this; an inline
+        // filter had crept back in over it. The glow path beneath carries the
+        // halo in the same health colour, so the line loses nothing visible.
+        // CONFIRMED via user report (GPU lag with many traces up).
         // ESTIMATED (best-guess) location → dash-DASH-DOT pattern (period 28, so
         // it marches in sync with the shared 28px dash animation); a CONFIRMED
         // location keeps the CSS "5 9" marching dashes.
@@ -31842,7 +33038,9 @@
         packet.setAttribute('r', Math.max(3.6, strokeW * 0.85).toFixed(2));   // comet scales with the line
         // White core, but the outer halo tinted to THIS line's health colour so
         // the comet doesn't glow blue over a green/red line.
-        packet.style.filter = `drop-shadow(0 0 4px rgba(255,255,255,.95)) drop-shadow(0 0 9px ${glowCore})`;
+        // ONE drop-shadow, as the CSS rule for the comet says: it moves every
+        // frame, so each stacked blur is re-run per frame per comet.
+        packet.style.filter = `drop-shadow(0 0 6px ${glowCore})`;
         const motion = document.createElementNS(SVGNS, 'animateMotion');
         // Packet speed models ACCUMULATED latency: the comet's speed at any
         // point is inversely proportional to the RTT built up SO FAR along the
@@ -31911,14 +33109,23 @@
         // loss is the story — suppress the amber latency bottleneck entirely and
         // mark the agent's path with RED loss node(s) instead. The orange
         // bottleneck only shows on a clean (lossless) path.
-        const traceHasLoss = !!(trace && ((Number.isFinite(trace.lossPct) && trace.lossPct > 0)
-          || (Array.isArray(trace.lossNodes) && trace.lossNodes.length)));
+        // A node only goes up when it has something worth saying: a path whose
+        // total latency reaches TEP_TRACE_LABEL_MS, or loss above
+        // TEP_TRACE_NODE_LOSS_PCT. A board of fast, clean nationwide traces used
+        // to carry one pulsing amber diamond per line - dozens of them, each a
+        // per-frame repaint over the glow filters beneath - while saying only
+        // "the biggest of several small hops was here". CONFIRMED via user
+        // request (no latency node unless over 50ms, or loss over 1%).
+        const nodeLossOk = (v) => Number.isFinite(v) && v > TEP_TRACE_NODE_LOSS_PCT;
+        const traceHasLoss = !!(trace && (nodeLossOk(trace.lossPct)
+          || (Array.isArray(trace.lossNodes) && trace.lossNodes.some((ln) => nodeLossOk(ln.lossPct)))));
+        const traceSlow = !!(trace && Number.isFinite(trace.totalMs) && trace.totalMs >= TEP_TRACE_LABEL_MS);
         // Same per-agent filtered test-view link the bottleneck used — reused by
         // whichever node (amber or red) ends up plotted for this agent.
         const agIdMap = d.agentIdByName instanceof Map ? d.agentIdByName : null;
         const agId = (agIdMap && agIdMap.get(nameU)) != null ? agIdMap.get(nameU) : wit.agentId;
         const nodeTestUrl = tepTestViewUrl(d.testId, d.roundId, agId, { endpoint: d.endpoint });
-        if (bn && !traceHasLoss) {
+        if (bn && !traceHasLoss && traceSlow) {
           // The hop JUST BEFORE the latency jump — small, muted blue, no label.
           // Its details (it's the last low-latency node before the delay) surface
           // on hover; deliberately quiet so the amber bottleneck stays the focus.
@@ -31953,8 +33160,8 @@
         // threshold (loss reported only at the route/destination level), still
         // surface ONE red node so a lossy agent is never left unmarked — placed
         // where the latency bottleneck would have been, else near the far end.
-        const lossNodes = (trace && Array.isArray(trace.lossNodes)) ? trace.lossNodes.slice() : [];
-        if (traceHasLoss && !lossNodes.length && trace && Number.isFinite(trace.lossPct) && trace.lossPct > 0) {
+        const lossNodes = (traceHasLoss && Array.isArray(trace.lossNodes)) ? trace.lossNodes.filter((ln) => nodeLossOk(ln.lossPct)) : [];
+        if (traceHasLoss && !lossNodes.length && nodeLossOk(trace.lossPct)) {
           const base = bn ? Object.assign({}, bn, { isBottleneck: false, deltaMs: null })
             : { hopFraction: 0.85, cumMs: null, totalMs: trace.totalMs, ip: '', asn: null, asName: '', location: '', name: '', prefix: '' };
           lossNodes.push(Object.assign(base, { isLoss: true, lossPct: trace.lossPct }));
@@ -32578,16 +33785,13 @@
         const invNow = tepSnmpInvCache ? tepSnmpInvCache.devices : null;
         const grp = tepClusterNetworkGroups(cluster.items).find((x) => x.label === label);
         const snmpNow = (invNow && grp) ? tepColumnDevices(grp.entries, invNow).length : 0;
-        // Wireless Active Testing: one testing AP goes straight to its RF view;
-        // several open the wireless board scoped to just those APs, each one
-        // click from its own view.
+        // Wireless Active Testing goes straight to the testing view. With
+        // several testing APs here it opens on the first; its SSID pull-down
+        // lists the rest. (It used to open the wireless board scoped to just
+        // the testing APs - the busiest board there is, and one the testing
+        // view's pull-down now does better. CONFIRMED via user request.)
         const wats = btn.getAttribute('data-enrich') === 'wat' && grp ? tepColumnWatItems(grp.entries) : [];
-        if (wats.length === 1) { tepOpenWatForAgent(wats[0].agentId); return; }
-        if (wats.length > 1) {
-          const sc = tepWirelessScopeFromCluster(cluster, label);
-          tepOpenWirelessTopoView({ scopeIds: new Set(wats.map((w) => String(w.agentId))), pubNum: sc.pubNum, title: 'Wireless Active Testing · ' + (label || 'site') });
-          return;
-        }
+        if (wats.length) { tepOpenWatForAgent(wats[0].agentId); return; }
         if (snmpNow > 0) tepOpenDeviceTopoView(cluster, label);
         else tepOpenWirelessTopoView(tepWirelessScopeFromCluster(cluster, label));
       });
