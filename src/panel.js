@@ -47,7 +47,7 @@
       return;
     }
   }
-  const TEP_VERSION = '4.43';
+  const TEP_VERSION = '4.44';
   // If a panel from this exact build is already injected, toggle its visibility.
   // If a panel from an older build is still on the page (user re-installed the
   // bookmarklet without refreshing the tab), tear it down so the new code can
@@ -2230,9 +2230,10 @@
       background: #1a73e8; border: 1.5px solid #e8f0fe;
       box-shadow: 0 0 0 1px rgba(26,115,232,.5), 0 0 5px rgba(26,115,232,.8);
     }
+    /* A small orange CIRCLE now, not a diamond. CONFIRMED via user request. */
     .tep-testdest-hop--bottle .tep-testdest-hop-dot {
-      width: 10px; height: 10px; border-radius: 2px; transform: rotate(45deg);
-      background: linear-gradient(135deg, #fbbf24, #f97316); border-color: #fff7ed;
+      width: 9px; height: 9px; border-radius: 50%; transform: none;
+      background: radial-gradient(circle at 38% 35%, #fed7aa 0 18%, #f97316 55%); border-color: #fff7ed;
       box-shadow: 0 0 0 1px rgba(180,83,9,.6), 0 0 6px rgba(251,146,60,.75);
       position: relative;
     }
@@ -2247,6 +2248,15 @@
       opacity: 0; animation: tep-testdest-bottle-pulse 1.8s ease-in-out infinite;
     }
     @keyframes tep-testdest-bottle-pulse { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+    /* A fast path's latency node waits for the cursor to be on its trace (JS
+       toggles --peek from the band's hover). Hidden with visibility so it
+       keeps its place, and its pulse is parked while hidden. Revealed, it
+       shows its "+N ms" too, since that is what was asked for. */
+    .tep-testdest-hop--hoveronly { visibility: hidden; pointer-events: none; }
+    .tep-testdest-hop--hoveronly .tep-testdest-hop-dot::after { animation: none; }
+    .tep-testdest-hop--hoveronly.tep-testdest-hop--peek { visibility: visible; pointer-events: auto; }
+    .tep-testdest-hop--hoveronly.tep-testdest-hop--peek .tep-testdest-hop-dot::after { animation: tep-testdest-bottle-pulse 1.8s ease-in-out infinite; }
+    .tep-testdest-hop--bottle.tep-testdest-hop--peek .tep-testdest-hop-lbl { opacity: 1; }
     .tep-testdest-hop--bottle:hover .tep-testdest-hop-dot::after { animation-play-state: paused; }
     @media (prefers-reduced-motion: reduce) { .tep-testdest-hop--bottle .tep-testdest-hop-dot::after { animation: none; } }
     /* Loss node — a hop dropping packets. Red diamond + "N%" label, distinct
@@ -2546,13 +2556,15 @@
     /* LIVE TEST: source pulse, animated flow line, and the 8.8.8.8 "G" target. */
     .tep-livetest-src::after {
       content: ''; position: absolute; left: 50%; top: 50%;
-      width: 8px; height: 8px; transform: translate(-50%, -50%);
-      border-radius: 50%; border: 2px solid var(--tep-sky); pointer-events: none;
+      width: 48px; height: 48px; transform: translate(-50%, -50%) scale(.1667);
+      border-radius: 50%; border: 1.5px solid var(--tep-sky); pointer-events: none;
       animation: tep-livetest-pulse 1.4s ease-out infinite;
     }
+    /* Grows by transform, not width/height: animating size forced a layout
+       pass on every frame for every source marker. Same 8px -> 48px sweep. */
     @keyframes tep-livetest-pulse {
-      0%   { width: 8px;  height: 8px;  opacity: .9; }
-      100% { width: 48px; height: 48px; opacity: 0; }
+      0%   { transform: translate(-50%, -50%) scale(.1667); opacity: .9; }
+      100% { transform: translate(-50%, -50%) scale(1);     opacity: 0; }
     }
     /* One-shot "whole screen" pulse fired from the badge's red dot the
        instant a run starts (see liveTestFireScreenPulse) — same family as
@@ -2582,7 +2594,9 @@
     :where(.tep-livetest-flowsvg, .tep-testdest-flowsvg) .tep-livetest-flow-glow {
       fill: none; stroke: #4285F4; stroke-width: 6; opacity: .18;
       stroke-linecap: round;
-      filter: drop-shadow(0 0 6px rgba(66,133,244,.9));
+      /* No blur filter: the TERoomApp look is a wide faint stroke, and a blur
+         here was re-rasterised every frame under the moving dashes and comets.
+         CONFIRMED via user request (GPU lag; copy the TERoomApp trace style). */
     }
     :where(.tep-livetest-flowsvg, .tep-testdest-flowsvg) .tep-livetest-flow {
       /* The real stroke is set inline per-element (JS) to that rebuild's own
@@ -2607,12 +2621,11 @@
     /* Bright comet travelling along the path. */
     :where(.tep-livetest-flowsvg, .tep-testdest-flowsvg) .tep-livetest-packet {
       fill: #fff;
-      /* PERF: single drop-shadow (was two stacked) — the comet pulses opacity
-         every frame, so each extra blur pass is re-run per frame per comet. */
-      filter: drop-shadow(0 0 6px rgba(160,200,255,.92));
-      animation: tep-livetest-packet-glow 1.5s ease-in-out infinite;
+      /* No blur and no opacity pulse: the comet moves every frame already, and
+         each blur pass was re-run per frame per comet. The trace comet carries
+         its own short fading tail instead (TEP_TRACE_COMET_TAIL), TERoomApp
+         style. CONFIRMED via user request. */
     }
-    @keyframes tep-livetest-packet-glow { 0%,100% { opacity: .75; } 50% { opacity: 1; } }
     /* PERF "lite" mode — set on the flow SVG (JS) once more than TEP_TRACE_LITE_N
        traces are on screen at once, where the per-frame repaint cost of N
        animated dash lines + N pulsing comets is what makes big fan-outs taxing.
@@ -2643,7 +2656,7 @@
     }
     @keyframes tep-flow-fadein { from { opacity: 0; } to { opacity: .98; } }
     :where(.tep-livetest-flowsvg, .tep-testdest-flowsvg) .tep-livetest-packet.tep-draw {
-      animation: tep-flow-fadein .4s ease-out .94s both, tep-livetest-packet-glow 1.5s ease-in-out .94s infinite;
+      animation: tep-flow-fadein .4s ease-out .94s both;
     }
     .tep-livetest-dest.tep-draw .tep-livetest-g {
       animation: tep-g-pop .5s cubic-bezier(.34,1.56,.64,1) .88s both, tep-livetest-dest-pulse 1.6s ease-in-out 1.5s infinite;
@@ -3293,6 +3306,33 @@
     /* Destination pin wears its trace's colour (set inline per pin). */
     .tep-testdest-node { color: var(--tep-trace-color, var(--tep-orange-fg)); }
     .tep-testdest-node .tep-livetest-g svg { fill: currentColor; }
+    /* Destination, TERoomApp style: a glowing dot in the trace's colour with
+       rings swelling out from it, in place of the white disc whose box-shadow
+       pulse repainted every pin on every frame. The rings animate transform
+       and opacity only, which the compositor runs without painting.
+       CONFIRMED via user request (GPU lag; copy the TERoomApp trace style). */
+    .tep-testdest-node { --tep-dest-c: var(--tep-trace-color, #38bdf8); padding: 7px; }
+    .tep-testdest-node .tep-livetest-g {
+      position: relative; width: 11px; height: 11px;
+      background: radial-gradient(circle at 40% 38%, #fff 0 20%, var(--tep-dest-c) 48%);
+      box-shadow: 0 0 0 1.5px rgba(5,7,13,.55), 0 0 10px 2px color-mix(in srgb, var(--tep-dest-c) 65%, transparent);
+      animation: none;
+    }
+    .tep-testdest-node.tep-draw .tep-livetest-g { animation: tep-g-pop .5s cubic-bezier(.34,1.56,.64,1) .88s both; }
+    .tep-testdest-node .tep-livetest-g svg { display: none; }
+    .tep-testdest-node .tep-livetest-g::before,
+    .tep-testdest-node .tep-livetest-g::after {
+      content: ''; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+      border: 1.5px solid var(--tep-dest-c); opacity: 0;
+      animation: tep-dest-ring 2.4s ease-out infinite;
+    }
+    .tep-testdest-node .tep-livetest-g::after { animation-delay: 1.2s; }
+    @keyframes tep-dest-ring { 0% { transform: scale(1); opacity: .75; } 100% { transform: scale(4.4); opacity: 0; } }
+    /* A big fan-out (lite mode) keeps one ring per pin, not two. */
+    .tep-agent-map-wrap--tracelite .tep-testdest-node .tep-livetest-g::after { animation: none; display: none; }
+    @media (prefers-reduced-motion: reduce) {
+      .tep-testdest-node .tep-livetest-g::before, .tep-testdest-node .tep-livetest-g::after { animation: none; display: none; }
+    }
     /* Focus bar: one chip per checked test, each opening TE's nested view. */
 
     /* Couldn't resolve this test's destination → blink the pin red as the
@@ -15003,6 +15043,157 @@
     return n || ('test ' + testId);
   }
 
+  /** The model-facing instructions both briefs share, from triage step 4
+   *  (the provider lookup) through HOW TO ANSWER. Steps 1-3 differ between
+   *  enterprise and endpoint tests, so each brief writes its own and then
+   *  calls this; keeping one copy means a wording fix lands in both. */
+  function tepBrainSharedGuidance(L) {
+  L.push(' 4 EXTERNAL   does a listed alert already explain it? Then GO AND LOOK');
+  L.push('              THIS UP — it is a task, not a suggestion. Search the status');
+  L.push('              page, incident history and recent news of every provider');
+  L.push('              listed under PROVIDERS IN THIS PATH — every one of them,');
+  L.push('              not just the target\'s brand name. The network carrying the');
+  L.push('              DESTINATION hop (a CDN such as Cloudflare, Akamai, Fastly,');
+  L.push('              or a cloud such as AWS or Azure) fronts the target and can');
+  L.push('              fail on its behalf, so it is the easiest one to overlook');
+  L.push('              and often the actual culprit.');
+  L.push('              HOW TO SEARCH, because the obvious way misses real hits:');
+  L.push('              · Search a WINDOW of at least 3 hours either side of the');
+  L.push('                time in CAPTURE, never the exact minute. Status pages are');
+  L.push('                opened when a human notices, which is minutes to hours');
+  L.push('                AFTER impact begins.');
+  L.push('              · AN INCIDENT THAT STARTS AFTER YOUR EVENT CAN STILL BE THE');
+  L.push('                CAUSE. Degradation precedes detection. An incident opened');
+  L.push('                seven minutes after your failing round is a MATCH, not a');
+  L.push('                miss — check whether its description covers your symptom.');
+  L.push('              · MATCH ON GEOGRAPHY AS WELL AS TIME. If the incident names');
+  L.push('                regions, cities or data centres, compare them with where');
+  L.push('                the failing agents are. Agent names usually carry the');
+  L.push('                location. Failures clustered in one region plus an');
+  L.push('                incident naming that region is strong corroboration.');
+  L.push('              · Check the incident HISTORY page, not just current status:');
+  L.push('                a resolved incident disappears from the front page.');
+  L.push('              Report what you found and cite the URL and timestamps.');
+  L.push('              If you find nothing, your negative must be AUDITABLE: name');
+  L.push('              the page you searched and the date range you covered, e.g.');
+  L.push('              "Cloudflare incident history for 23 Oct, 12:00-20:00 UTC');
+  L.push('              shows nothing". A bare "no incident was reported" is not');
+  L.push('              acceptable — if you only checked the exact minute, or only');
+  L.push('              the current-status page, you have not checked.');
+  L.push('              A provider-side outage explains far more than any local');
+  L.push('              theory, so settle it before blaming the customer network.');
+  L.push('These are your reasoning steps. Do NOT make them the headings of your');
+  L.push('reply — see HOW TO ANSWER at the end.');
+  L.push('');
+  L.push('RULES');
+  L.push(' - Read COVERAGE first. Anything it lists as absent is UNKNOWN, never');
+  L.push('   "fine". Do not call a test healthy on the strength of a layer that');
+  L.push('   was never measured.');
+  L.push(' - MISSING MEASUREMENTS ARE THEMSELVES EVIDENCE. A round that fails');
+  L.push('   early — name resolution above all — never reaches the later');
+  L.push('   measurements, so loss, latency, TTFB and path data come back empty.');
+  L.push('   If agents are assigned but nothing reported, treat "no data" as a');
+  L.push('   failing test and look at errs and the alert text, not as a gap.');
+  L.push(' - Answer "insufficient data" where that is honest, and say what you');
+  L.push('   would need to settle it.');
+  L.push(' - Use only what is written below for the MEASUREMENTS. Do not invent');
+  L.push('   agents, tests, hosts or numbers that are not here.');
+  L.push(' - DO THE PROVIDER LOOKUP YOURSELF, BEFORE YOU ANSWER. Never close with');
+  L.push('   "check the provider\'s status page" as advice to the reader: that is');
+  L.push('   the one piece of research you were asked to carry out, and handing it');
+  L.push('   back undone is the most common way this brief fails. Search it, then');
+  L.push('   report the result. Only if you genuinely cannot search from where you');
+  L.push('   are, say so in one clause and give the exact query to run.');
+  L.push(' - Report only what you actually found: cite the status page or article');
+  L.push('   and its timestamp. Never assert or imply an outage you did not');
+  L.push('   verify — a confidently invented AWS incident is worse than no answer.');
+  L.push(' - A NEGATIVE IS A CLAIM TOO, and a false one sends the reader to blame');
+  L.push('   their own network for somebody else\'s outage. Before writing that a');
+  L.push('   provider had no incident, satisfy yourself that you searched a wide');
+  L.push('   enough window, the history page rather than current status, and the');
+  L.push('   network carrying the destination — not only the brand on the URL.');
+  L.push('   If you are not confident of all three, say the check was inconclusive');
+  L.push('   instead of reporting a clean bill of health.');
+  L.push('');
+  /* Output shape. Put this LAST, immediately before the data: it is the
+     instruction models follow most reliably from that position, and the
+     register it asks for is the opposite of what they produce by default. */
+  L.push('### HOW TO ANSWER   (follow this shape)');
+  L.push('');
+  L.push('FIRST, ONE SHORT PARAGRAPH, AND IT IS NOT A REPORT. It is what you');
+  L.push('would actually say out loud to the person at the next desk who leaned');
+  L.push('over and asked what is going on with this. Talk, do not write. Use');
+  L.push('contractions. Short sentences. "It broke", "it came back", "that\'s');
+  L.push('on them", "nothing you can do here". A reader should be able to HEAR');
+  L.push('it. If it does not sound like speech, it is wrong.');
+  L.push('It still has to cover, in this order:');
+  L.push('  - what is actually broken, named the way a person would name it:');
+  L.push('    DNS, the site itself, the link to that office, the provider. Not a');
+  L.push('    metric name.');
+  L.push('  - whose problem it is — this network, the provider, or the target.');
+  L.push('  - whether it is still happening or already over.');
+  L.push('  - WHETHER IT CAN BE FIXED AND WHAT THAT TAKES. Say the actual next');
+  L.push('    step in one clause. If there is nothing to remediate, say "nothing');
+  L.push('    to fix" and stop — do NOT manufacture a chore for the reader, and');
+  L.push('    above all do not tell them to go and check a provider status page.');
+  L.push('    You were asked to check that yourself; report what it said.');
+  L.push('  - WHAT THE PROVIDER STATUS LOOKUP ACTUALLY SHOWED, in this first');
+  L.push('    paragraph. Either "their status page confirms an incident at <time>"');
+  L.push('    or "their status page shows nothing for that window". Both are');
+  L.push('    answers. This is the most important fact in the brief and must not');
+  L.push('    be buried in the detail below, nor left as a task for the reader.');
+  L.push('Three or four sentences. No headings, no bullets, no numbered steps,');
+  L.push('no metric names, no percentages, no agent IDs, no confidence score,');
+  L.push('no preamble, no restating the question.');
+  L.push('');
+  L.push('BANNED in this paragraph, because they are how a report talks and not');
+  L.push('how a person does. Do not open with "Summary", "Bottom line",');
+  L.push('"In short", "Short version", "TL;DR", "Analysis", or the test name as');
+  L.push('a title. Do not use: root cause, impact, degradation, degraded,');
+  L.push('remediation, mitigate, experienced, observed, exhibited, elevated,');
+  L.push('anomaly, incident window, affected users, service disruption, it');
+  L.push('appears that, it should be noted, further investigation is warranted,');
+  L.push('recommend engaging. If a sentence could appear in a ticket update,');
+  L.push('rewrite it as something you would actually say.');
+  L.push('');
+  L.push('Like this:');
+  L.push('  "DNS blipped for about five minutes on the 16th and then sorted');
+  L.push('   itself out. It was that Raleigh box\'s own name lookups — not');
+  L.push('   Google, and not the network, because everything else that agent');
+  L.push('   watches kept humming right through it. Nothing to chase today.');
+  L.push('   If it happens again, give that agent a second DNS server to fall');
+  L.push('   back on."');
+  L.push('');
+  L.push('Or, when it belongs to someone else:');
+  L.push('  "This one isn\'t you, it\'s Cloudflare. They\'ve got an incident that');
+  L.push('   started 14:10 UTC and it lines up dead on, which is why every');
+  L.push('   location dropped at the same moment. Nothing to fix on your end');
+  L.push('   — it clears when they clear it."');
+  L.push('');
+  L.push('Or, when it is still going:');
+  L.push('  "The site is still down as of this snapshot, and it\'s down from');
+  L.push('   every location we watch from, so it\'s the site, not your network.');
+  L.push('   Their status page has nothing posted for this window, which often');
+  L.push('   just means nobody over there has written it up yet. I\'d open a');
+  L.push('   ticket with them now rather than wait for the page to catch up."');
+  L.push('');
+  L.push('NOT like this:');
+  L.push('  "1. BREADTH — Finding: Insufficient data. Evidence: Agents');
+  L.push('   reporting: 1. Per the triage rule, a single reporting agent..."');
+  L.push('');
+  L.push('And NOT like this either, which is the subtler failure — correct, but');
+  L.push('nobody talks this way:');
+  L.push('  "Summary: A DNS resolution failure was observed on the Raleigh');
+  L.push('   enterprise agent, resulting in degraded availability. Root cause');
+  L.push('   appears localized. No remediation is required at this time."');
+  L.push('');
+  L.push('THEN a line "---" and a section headed "Detail", where you may be as');
+  L.push('analytical as you like: walk the four questions above, quote the rows');
+  L.push('you used, give a confidence level, and list anything you would need to');
+  L.push('be sure. Everything technical belongs down there, not up top.');
+  L.push('');
+  }
+
   /** Assembles the brief. Returns { text, meta:{bytes, truncated, sections} }. */
   async function tepBuildTriageBundle(tid) {
     const testId = String(tid);
@@ -15351,150 +15542,7 @@
     L.push(' 2 AGENT      is a flagged agent also bad on its other tests? if yes the');
     L.push('              agent or its uplink is the suspect, not this target.');
     L.push(' 3 TARGET     are other tests to the SAME host also bad?');
-    L.push(' 4 EXTERNAL   does a listed alert already explain it? Then GO AND LOOK');
-    L.push('              THIS UP — it is a task, not a suggestion. Search the status');
-    L.push('              page, incident history and recent news of every provider');
-    L.push('              listed under PROVIDERS IN THIS PATH — every one of them,');
-    L.push('              not just the target\'s brand name. The network carrying the');
-    L.push('              DESTINATION hop (a CDN such as Cloudflare, Akamai, Fastly,');
-    L.push('              or a cloud such as AWS or Azure) fronts the target and can');
-    L.push('              fail on its behalf, so it is the easiest one to overlook');
-    L.push('              and often the actual culprit.');
-    L.push('              HOW TO SEARCH, because the obvious way misses real hits:');
-    L.push('              · Search a WINDOW of at least 3 hours either side of the');
-    L.push('                time in CAPTURE, never the exact minute. Status pages are');
-    L.push('                opened when a human notices, which is minutes to hours');
-    L.push('                AFTER impact begins.');
-    L.push('              · AN INCIDENT THAT STARTS AFTER YOUR EVENT CAN STILL BE THE');
-    L.push('                CAUSE. Degradation precedes detection. An incident opened');
-    L.push('                seven minutes after your failing round is a MATCH, not a');
-    L.push('                miss — check whether its description covers your symptom.');
-    L.push('              · MATCH ON GEOGRAPHY AS WELL AS TIME. If the incident names');
-    L.push('                regions, cities or data centres, compare them with where');
-    L.push('                the failing agents are. Agent names usually carry the');
-    L.push('                location. Failures clustered in one region plus an');
-    L.push('                incident naming that region is strong corroboration.');
-    L.push('              · Check the incident HISTORY page, not just current status:');
-    L.push('                a resolved incident disappears from the front page.');
-    L.push('              Report what you found and cite the URL and timestamps.');
-    L.push('              If you find nothing, your negative must be AUDITABLE: name');
-    L.push('              the page you searched and the date range you covered, e.g.');
-    L.push('              "Cloudflare incident history for 23 Oct, 12:00-20:00 UTC');
-    L.push('              shows nothing". A bare "no incident was reported" is not');
-    L.push('              acceptable — if you only checked the exact minute, or only');
-    L.push('              the current-status page, you have not checked.');
-    L.push('              A provider-side outage explains far more than any local');
-    L.push('              theory, so settle it before blaming the customer network.');
-    L.push('These are your reasoning steps. Do NOT make them the headings of your');
-    L.push('reply — see HOW TO ANSWER at the end.');
-    L.push('');
-    L.push('RULES');
-    L.push(' - Read COVERAGE first. Anything it lists as absent is UNKNOWN, never');
-    L.push('   "fine". Do not call a test healthy on the strength of a layer that');
-    L.push('   was never measured.');
-    L.push(' - MISSING MEASUREMENTS ARE THEMSELVES EVIDENCE. A round that fails');
-    L.push('   early — name resolution above all — never reaches the later');
-    L.push('   measurements, so loss, latency, TTFB and path data come back empty.');
-    L.push('   If agents are assigned but nothing reported, treat "no data" as a');
-    L.push('   failing test and look at errs and the alert text, not as a gap.');
-    L.push(' - Answer "insufficient data" where that is honest, and say what you');
-    L.push('   would need to settle it.');
-    L.push(' - Use only what is written below for the MEASUREMENTS. Do not invent');
-    L.push('   agents, tests, hosts or numbers that are not here.');
-    L.push(' - DO THE PROVIDER LOOKUP YOURSELF, BEFORE YOU ANSWER. Never close with');
-    L.push('   "check the provider\'s status page" as advice to the reader: that is');
-    L.push('   the one piece of research you were asked to carry out, and handing it');
-    L.push('   back undone is the most common way this brief fails. Search it, then');
-    L.push('   report the result. Only if you genuinely cannot search from where you');
-    L.push('   are, say so in one clause and give the exact query to run.');
-    L.push(' - Report only what you actually found: cite the status page or article');
-    L.push('   and its timestamp. Never assert or imply an outage you did not');
-    L.push('   verify — a confidently invented AWS incident is worse than no answer.');
-    L.push(' - A NEGATIVE IS A CLAIM TOO, and a false one sends the reader to blame');
-    L.push('   their own network for somebody else\'s outage. Before writing that a');
-    L.push('   provider had no incident, satisfy yourself that you searched a wide');
-    L.push('   enough window, the history page rather than current status, and the');
-    L.push('   network carrying the destination — not only the brand on the URL.');
-    L.push('   If you are not confident of all three, say the check was inconclusive');
-    L.push('   instead of reporting a clean bill of health.');
-    L.push('');
-    /* Output shape. Put this LAST, immediately before the data: it is the
-       instruction models follow most reliably from that position, and the
-       register it asks for is the opposite of what they produce by default. */
-    L.push('### HOW TO ANSWER   (follow this shape)');
-    L.push('');
-    L.push('FIRST, ONE SHORT PARAGRAPH, AND IT IS NOT A REPORT. It is what you');
-    L.push('would actually say out loud to the person at the next desk who leaned');
-    L.push('over and asked what is going on with this. Talk, do not write. Use');
-    L.push('contractions. Short sentences. "It broke", "it came back", "that\'s');
-    L.push('on them", "nothing you can do here". A reader should be able to HEAR');
-    L.push('it. If it does not sound like speech, it is wrong.');
-    L.push('It still has to cover, in this order:');
-    L.push('  - what is actually broken, named the way a person would name it:');
-    L.push('    DNS, the site itself, the link to that office, the provider. Not a');
-    L.push('    metric name.');
-    L.push('  - whose problem it is — this network, the provider, or the target.');
-    L.push('  - whether it is still happening or already over.');
-    L.push('  - WHETHER IT CAN BE FIXED AND WHAT THAT TAKES. Say the actual next');
-    L.push('    step in one clause. If there is nothing to remediate, say "nothing');
-    L.push('    to fix" and stop — do NOT manufacture a chore for the reader, and');
-    L.push('    above all do not tell them to go and check a provider status page.');
-    L.push('    You were asked to check that yourself; report what it said.');
-    L.push('  - WHAT THE PROVIDER STATUS LOOKUP ACTUALLY SHOWED, in this first');
-    L.push('    paragraph. Either "their status page confirms an incident at <time>"');
-    L.push('    or "their status page shows nothing for that window". Both are');
-    L.push('    answers. This is the most important fact in the brief and must not');
-    L.push('    be buried in the detail below, nor left as a task for the reader.');
-    L.push('Three or four sentences. No headings, no bullets, no numbered steps,');
-    L.push('no metric names, no percentages, no agent IDs, no confidence score,');
-    L.push('no preamble, no restating the question.');
-    L.push('');
-    L.push('BANNED in this paragraph, because they are how a report talks and not');
-    L.push('how a person does. Do not open with "Summary", "Bottom line",');
-    L.push('"In short", "Short version", "TL;DR", "Analysis", or the test name as');
-    L.push('a title. Do not use: root cause, impact, degradation, degraded,');
-    L.push('remediation, mitigate, experienced, observed, exhibited, elevated,');
-    L.push('anomaly, incident window, affected users, service disruption, it');
-    L.push('appears that, it should be noted, further investigation is warranted,');
-    L.push('recommend engaging. If a sentence could appear in a ticket update,');
-    L.push('rewrite it as something you would actually say.');
-    L.push('');
-    L.push('Like this:');
-    L.push('  "DNS blipped for about five minutes on the 16th and then sorted');
-    L.push('   itself out. It was that Raleigh box\'s own name lookups — not');
-    L.push('   Google, and not the network, because everything else that agent');
-    L.push('   watches kept humming right through it. Nothing to chase today.');
-    L.push('   If it happens again, give that agent a second DNS server to fall');
-    L.push('   back on."');
-    L.push('');
-    L.push('Or, when it belongs to someone else:');
-    L.push('  "This one isn\'t you, it\'s Cloudflare. They\'ve got an incident that');
-    L.push('   started 14:10 UTC and it lines up dead on, which is why every');
-    L.push('   location dropped at the same moment. Nothing to fix on your end');
-    L.push('   — it clears when they clear it."');
-    L.push('');
-    L.push('Or, when it is still going:');
-    L.push('  "The site is still down as of this snapshot, and it\'s down from');
-    L.push('   every location we watch from, so it\'s the site, not your network.');
-    L.push('   Their status page has nothing posted for this window, which often');
-    L.push('   just means nobody over there has written it up yet. I\'d open a');
-    L.push('   ticket with them now rather than wait for the page to catch up."');
-    L.push('');
-    L.push('NOT like this:');
-    L.push('  "1. BREADTH — Finding: Insufficient data. Evidence: Agents');
-    L.push('   reporting: 1. Per the triage rule, a single reporting agent..."');
-    L.push('');
-    L.push('And NOT like this either, which is the subtler failure — correct, but');
-    L.push('nobody talks this way:');
-    L.push('  "Summary: A DNS resolution failure was observed on the Raleigh');
-    L.push('   enterprise agent, resulting in degraded availability. Root cause');
-    L.push('   appears localized. No remediation is required at this time."');
-    L.push('');
-    L.push('THEN a line "---" and a section headed "Detail", where you may be as');
-    L.push('analytical as you like: walk the four questions above, quote the rows');
-    L.push('you used, give a confidence level, and list anything you would need to');
-    L.push('be sure. Everything technical belongs down there, not up top.');
-    L.push('');
+    tepBrainSharedGuidance(L);
     L.push('### CAPTURE');
     L.push('Test     ' + testId + ' · ' + tepBrainTestName(testId, subject, testNames)
       + (subject ? ' · ' + typeLabel : ''));
@@ -16027,15 +16075,610 @@
     };
   }
 
-  /** The card click-handler branch for data-action="brain". */
-  async function tepHandleBrainAction(tid, btn, e) {
+  // ---------------------------------------------------------------------------
+  // Triage snapshot for ENDPOINT tests
+  // ---------------------------------------------------------------------------
+  /* The enterprise brief above reads the NAS test x agent matrix, which never
+     contains an endpoint test — so the endpoint card's brain button built an
+     empty brief and reported "no metric data". Endpoint tests have their own,
+     and in one respect richer, sources (all CONFIRMED via live capture of the
+     Endpoint Views page, 2026-12-08):
+
+       - per-round FLEET series: the dash data-stream with ENDPOINT_AGENTS,
+         cards EYEBROW_TEST filtered to the one test, isToAggregateOnTime
+         false. One row per round: r (round), n (agents reporting), v (mean).
+         Unlike the NAS ids, unknown EYEBROW_* ids answer 400, so the list
+         below holds only ids that returned data.
+       - per-round PER-AGENT rows, the whole fleet in one call: the NET layer
+         (loss as a 0..1 FRACTION, latency, jitter, ISP from whois, wired vs
+         Wi-Fi with RSSI, VPN leg, CPU/memory) and the HTTP layer (errorType +
+         problemDetail on a failure; response code and phase timings on a
+         success). This is what makes breadth answerable for endpoints: the
+         question is rarely "is the target down" and usually "is it one ISP,
+         Wi-Fi, the VPN, or nobody in particular".
+
+     Path traces are NOT included: the eyebrow topology graph is paged by
+     source and a fleet test can have well over a thousand sources, so it is
+     listed under COVERAGE as absent rather than silently sampled. */
+  const TEP_EP_BRAIN_SERIES = [
+    { key: 'avail', metric: 'EYEBROW_TEST_HTTP_AVAILABILITY', http: true, label: 'availability %', dp: 1 },
+    { key: 'resp', metric: 'EYEBROW_TEST_HTTP_RESPONSE_TIME', http: true, label: 'response time ms', dp: 0 },
+    { key: 'loss', metric: 'EYEBROW_TEST_NET_LOSS', label: 'packet loss %', dp: 2 },
+    { key: 'lat', metric: 'EYEBROW_TEST_NET_LATENCY', label: 'latency ms', dp: 0 },
+    { key: 'jit', metric: 'EYEBROW_TEST_NET_JITTER', label: 'jitter ms', dp: 1 },
+    { key: 'vpnLat', metric: 'EYEBROW_TEST_VPN_LATENCY', label: 'VPN-leg latency ms', dp: 0 },
+    { key: 'vpnLoss', metric: 'EYEBROW_TEST_VPN_LOSS', label: 'VPN-leg loss %', dp: 2 },
+  ];
+  const TEP_EP_BRAIN_PAGE = 5000;        // agents per round request (one page holds the fleet)
+  const TEP_EP_BRAIN_WORST = 15;         // flagged agents listed one per line
+  const TEP_EP_BRAIN_GROUPS = 10;        // ISPs listed in the breakdown
+  const TEP_EP_BRAIN_WEAK_RSSI = -70;    // dBm at or below which Wi-Fi counts as weak
+  const TEP_EP_BRAIN_HOT_PCT = 90;       // CPU / memory % worth mentioning on a row
+  const TEP_EP_BRAIN_SIB_AVAIL_FLAG = 99; // a sibling test's WINDOW-average availability below this is flagged
+  const TEP_EP_BRAIN_ROUND_TRIES = 3;    // earlier rounds tried when the focus round is still empty
+  /* Per-ROUND loss flag for one endpoint agent. An endpoint round sends only
+     about ten probes, so ONE lost probe already reads 10% — flagging at the
+     enterprise 2% marked every agent with a single stray drop and made noise
+     look like a cluster (seen live). More than one lost probe is the bar. */
+  const TEP_EP_BRAIN_LOSS_FLAG = 15;
+  /* A live round fills in over the following minute or so: the page's newest
+     round had ~70% of the fleet when read straight away (seen live). A round
+     counts as complete once this share of the window's usual agent count has
+     reported; a live page's round is swapped for the newest complete one. */
+  const TEP_EP_BRAIN_FULL_SHARE = 0.95;
+
+  /** The round the Endpoint Views page is showing. Unlike tepPageTimeSelection
+   *  this does NOT drop a recent round: that page always carries roundId, even
+   *  live, and it is exactly the round whose agent table the user is reading. */
+  function tepEpBrainPageRound() {
+    try {
+      const v = Number(new URLSearchParams(window.location.search || '').get('roundId'));
+      return Number.isFinite(v) && v > 1e8 && v < 1e11 ? v : null;
+    } catch (_) { return null; }
+  }
+
+  /** One per-round fleet series for one endpoint test: [{ r, n, v }], oldest first. */
+  async function tepEpBrainSeries(testId, metric, nowMs, lastSec) {
+    const id = String(testId);
+    const body = {
+      isToAggregateOnTime: false, aggregationType: 'MEAN', metric,
+      filters: {}, generalFilters: {}, cards: 'EYEBROW_TEST', groupCardsBy: null, dashboardId: null,
+      dataSourceFilters: {
+        dataSourceId: 'ENDPOINT_AGENTS',
+        filters: [{ filterId: 'EYEBROW_TEST', metricIds: [metric], values: [id], generalFilter: { filterDimensionId: 'EYEBROW_TEST', operator: 'IN', values: [id] } }],
+      },
+      parentWidgetId: null, shouldConvertAlertStoreToStore: true,
+      timeSpanConfig: { now: nowMs, last: lastSec, useGlobalTimespan: false },
+      widgetId: 'tep-ep-brain', widgetType: 'timeseries',
+    };
+    let text = '';
+    try {
+      const r = await ajax(`${TEP_DASH_DATA_STREAM_PATH}?widgetId=tep-ep-brain&metricId=${metric}&__bg=1`, { method: 'POST', body: JSON.stringify(body) });
+      if (!r || !r.ok) return null;
+      text = await r.text().catch(() => '');
+    } catch (_) { return null; }
+    const parsed = tepParseDataStreamText(text);
+    if (!parsed || !parsed.headerCols) return null;
+    const ri = parsed.headerCols.indexOf('r');
+    const ni = parsed.headerCols.indexOf('n');
+    const vi = parsed.headerCols.indexOf('v');
+    if (ri < 0 || vi < 0) return null;
+    const out = [];
+    for (const row of parsed.dataLines) {
+      const r = Number(row[ri]);
+      const v = Number(row[vi]);
+      if (!Number.isFinite(r) || !Number.isFinite(v)) continue;
+      out.push({ r, n: ni >= 0 ? Number(row[ni]) : null, v });
+    }
+    out.sort((a, b) => a.r - b.r);
+    return out.length ? out : null;
+  }
+
+  /** Every agent's NET-layer row for one round (one request, whole fleet). */
+  async function tepEpBrainRoundNet(testId, roundId) {
+    const aid = teInitData && teInitData._currentAid != null ? String(teInitData._currentAid) : '';
+    const url = `/namespace/endpoint/data-access-scheduled-tests/v1/views/scheduled-tests/round/${encodeURIComponent(roundId)}/agents/paginated?page=0&searchTerm=&size=${TEP_EP_BRAIN_PAGE}&sort=LOSS,DESC`;
+    const body = JSON.stringify({
+      testId: Number(testId), savedEventId: null, dataLayer: 'NET', roundId, searchFilters: [],
+      sort: { direction: 'DESC', property: 'LOSS' },
+      page: { page: 0, pageSize: TEP_EP_BRAIN_PAGE, isOnLastPage: false, searchTerm: '', isLoading: false },
+    });
+    try {
+      const r = await ajax(url, { method: 'POST', headers: aid ? { 'x-thousandeyes-aid': aid } : {}, body });
+      if (!r || !r.ok) return null;
+      const j = await r.json().catch(() => null);
+      return Array.isArray(j) ? j : null;
+    } catch (_) { return null; }
+  }
+
+  /** Every agent's HTTP-layer row for one round: errorType/problemDetail on a
+   *  failure, responseCode and phase timings on a success. */
+  async function tepEpBrainRoundHttp(testId, roundId) {
+    const aid = teInitData && teInitData._currentAid != null ? String(teInitData._currentAid) : '';
+    const url = `/namespace/endpoint-api/eb-data-access-scheduled-tests/v2/views/scheduled-tests/http/round/${encodeURIComponent(roundId)}/agents/paginated?sort=ERROR_TYPE,DESC&page=0&size=${TEP_EP_BRAIN_PAGE}&searchTerm=`;
+    const body = JSON.stringify({
+      testId: Number(testId), dataLayer: 'HTTP', roundId, searchFilters: [],
+      sort: { property: 'ERROR_TYPE', direction: 'DESC' },
+      page: { page: 0, pageSize: TEP_EP_BRAIN_PAGE, searchTerm: '' },
+    });
+    try {
+      const r = await ajax(url, { method: 'POST', headers: aid ? { 'x-thousandeyes-aid': aid } : {}, body });
+      if (!r || !r.ok) return null;
+      const j = await r.json().catch(() => null);
+      return Array.isArray(j) ? j : null;
+    } catch (_) { return null; }
+  }
+
+  /** Round-by-round strip text: oldest first, the focus round bracketed. */
+  function tepEpBrainStripLine(series, focusR, dp) {
+    if (!series || !series.length) return null;
+    let fi = series.findIndex((p) => p.r === focusR);
+    if (fi < 0) fi = series.length - 1;
+    const lo = Math.max(0, fi - TEP_BRAIN_STRIP_SPAN);
+    const hi = Math.min(series.length - 1, fi + TEP_BRAIN_STRIP_SPAN);
+    const cells = [];
+    for (let i = lo; i <= hi; i++) {
+      const s = tepBrainNum(series[i].v, dp);
+      cells.push(i === fi ? '[' + s + ']' : s);
+    }
+    return {
+      text: cells.join(' '),
+      from: series[lo].r, to: series[hi].r,
+      leftEdge: lo === 0, rightEdge: hi === series.length - 1,
+    };
+  }
+
+  function tepEpBrainMedian(vals) {
+    const v = vals.filter((x) => Number.isFinite(x)).sort((a, b) => a - b);
+    return v.length ? v[Math.floor(v.length / 2)] : null;
+  }
+
+  /** Assembles the endpoint brief. Same return shape as tepBuildTriageBundle. */
+  async function tepBuildEndpointTriageBundle(tid) {
+    const testId = String(tid);
+    const subject = (Array.isArray(allEndpointTests) ? allEndpointTests : [])
+      .find((t) => String(getEndpointTestId(t) || '') === testId) || null;
+    const typeKey = subject && subject.testType ? String(subject.testType) : '';
+    // An HTTP endpoint test also runs the network layer; a Network test has no
+    // HTTP layer. Unknown type: ask for both and let empty answers drop out.
+    const hasHttp = typeKey ? /http/i.test(typeKey) : true;
+    const name = subject ? getEndpointTestName(subject) : ('Endpoint test ' + testId);
+    const target = subject ? getEndpointTestTarget(subject) : '';
+    const ivl = (subject && Number(getEndpointTestInterval(subject)) > 0) ? Number(getEndpointTestInterval(subject)) : 60;
+
+    // Time: the page's own timeline when it is parked in the past, else live,
+    // over the panel Data Window (or the page's window when it has one).
+    const pageTime = tepPageTimeSelection();
+    const ctxIdx = pageTime ? tepBrainWindowIdx(pageTime.spanSec) : dashMetricsWindowIdx;
+    const windowSec = DASH_METRICS_WINDOWS[ctxIdx].sec;
+    const pageRound = tepEpBrainPageRound();
+    const anchorMs = pageTime ? pageTime.atMs + TEP_BRAIN_ROUND_PAD_MS
+      : (dashMetricsAtMs != null ? dashMetricsAtMs : Date.now());
+
+    const specs = TEP_EP_BRAIN_SERIES.filter((s) => hasHttp || !s.http);
+    const seriesArr = await Promise.all(specs.map((s) =>
+      tepEpBrainSeries(testId, s.metric, anchorMs, windowSec).catch(() => null)));
+    const S = {};
+    // A round that has not finished yet reads as 0 (seen live as a trailing
+    // "0" on every strip), so drop any round still in progress at the anchor.
+    const anchorSec = Math.floor(anchorMs / 1000);
+    specs.forEach((s, i) => {
+      const ser = seriesArr[i] ? seriesArr[i].filter((p) => p.r + ivl <= anchorSec) : null;
+      S[s.key] = ser && ser.length ? ser : null;
+    });
+    const axis = S.avail || S.loss || S.lat || null;
+
+    // Focus round: the page's round when it names one, else the newest round
+    // that most of the fleet has reported in (the very last is often partial).
+    // The page's round is used as-is only when the page is parked in the past
+    // (pageTime set); a live page's round is usually still filling in.
+    let focusR = pageTime ? pageRound : null;
+    if (focusR == null && axis) {
+      const usualN = tepEpBrainMedian(axis.map((p) => p.n));
+      const full = Number.isFinite(usualN) && usualN > 0
+        ? axis.filter((p) => Number.isFinite(p.n) && p.n >= usualN * TEP_EP_BRAIN_FULL_SHARE) : [];
+      focusR = (full.length ? full[full.length - 1] : axis[axis.length - 1]).r;
+    }
+    if (focusR == null) focusR = pageRound;
+
+    let netRows = null;
+    let httpRows = null;
+    let usedRound = focusR;
+    if (focusR != null) {
+      for (let k = 0; k < TEP_EP_BRAIN_ROUND_TRIES; k++) {
+        const rid = focusR - k * ivl;
+        // eslint-disable-next-line no-await-in-loop -- newest round with data wins
+        const [n, h] = await Promise.all([
+          tepEpBrainRoundNet(testId, rid).catch(() => null),
+          hasHttp ? tepEpBrainRoundHttp(testId, rid).catch(() => null) : Promise.resolve(null),
+        ]);
+        if ((n && n.length) || (h && h.length)) { netRows = n; httpRows = h; usedRound = rid; break; }
+      }
+    }
+
+    // Join both layers per agent.
+    const byId = new Map();
+    const get = (mid, nm) => {
+      if (!byId.has(mid)) byId.set(mid, { id: mid, name: nm || ('agent ' + mid) });
+      return byId.get(mid);
+    };
+    for (const x of (netRows || [])) {
+      if (!x || x.machineId == null) continue;
+      const o = get(String(x.machineId), x.agentName);
+      const np = (x.networkProfile && typeof x.networkProfile === 'object') ? x.networkProfile : {};
+      const wp = (np.wirelessProfile && typeof np.wirelessProfile === 'object') ? np.wirelessProfile : null;
+      const pct = (f) => (Number.isFinite(Number(f)) && f !== null ? Math.round(Number(f) * 1000) / 10 : null);
+      o.isp = (x.whoisRangeMeta && x.whoisRangeMeta.orgName) || '';
+      o.conn = np.hardwareType || '';
+      o.rssi = wp && Number.isFinite(Number(wp.rssi)) ? Number(wp.rssi) : null;
+      o.loss = pct(x.loss);   // row loss is a 0..1 fraction
+      o.lat = Number.isFinite(Number(x.latencyMs)) && x.latencyMs !== null ? Number(x.latencyMs) : null;
+      o.jit = Number.isFinite(Number(x.jitterMs)) && x.jitterMs !== null ? Number(x.jitterMs) : null;
+      o.vpn = x.vpnLatencyMs != null || x.vpnLoss != null;
+      o.vpnLat = x.vpnLatencyMs != null && Number.isFinite(Number(x.vpnLatencyMs)) ? Number(x.vpnLatencyMs) : null;
+      o.vpnLoss = pct(x.vpnLoss);
+      o.cpu = Number.isFinite(Number(x.cpuLoadPercent)) && x.cpuLoadPercent !== null ? Number(x.cpuLoadPercent) : null;
+      o.mem = Number.isFinite(Number(x.memoryUsagePercent)) && x.memoryUsagePercent !== null ? Number(x.memoryUsagePercent) : null;
+      o.icmpBlocked = x.icmpBlocked === true;
+      o.proxy = !!(np.proxyProfile && np.proxyProfile.method && !/^direct$/i.test(String(np.proxyProfile.method)));
+    }
+    for (const h of (httpRows || [])) {
+      if (!h || h.machineId == null) continue;
+      const o = get(String(h.machineId), h.agentName);
+      o.err = h.errorType ? String(h.errorType) : '';
+      o.errDetail = h.problemDetail ? String(h.problemDetail) : '';
+      o.code = h.responseCode != null ? Number(h.responseCode) : null;
+      o.total = Number.isFinite(Number(h.totalTimeMs)) && h.totalTimeMs !== null ? Number(h.totalTimeMs) : null;
+      o.dns = Number.isFinite(Number(h.dnsTimeMs)) && h.dnsTimeMs !== null ? Number(h.dnsTimeMs) : null;
+      o.ttfb = Number.isFinite(Number(h.timeToFirstByteMs)) && h.timeToFirstByteMs !== null ? Number(h.timeToFirstByteMs) : null;
+      o.serverIp = h.serverIp || '';
+    }
+    const rows = [...byId.values()];
+    for (const o of rows) {
+      o.flagged = !!o.err
+        || (Number.isFinite(o.loss) && o.loss >= TEP_EP_BRAIN_LOSS_FLAG)
+        || (Number.isFinite(o.lat) && o.lat >= TEP_BRAIN_LAT_FLAG_MS)
+        || (Number.isFinite(o.vpnLoss) && o.vpnLoss >= TEP_EP_BRAIN_LOSS_FLAG);
+    }
+    const flagged = rows.filter((o) => o.flagged);
+    // Errors first, then the worst network numbers.
+    flagged.sort((a, b) => ((b.err ? 1 : 0) - (a.err ? 1 : 0))
+      || ((b.loss || 0) - (a.loss || 0)) || ((b.lat || 0) - (a.lat || 0)));
+
+    if (!axis && !rows.length) return null;
+
+    // Same agent, other tests: the per-test breakdowns the SaaS / Network
+    // Health widgets already hold (window averages, keyed by agent).
+    const [httpBd, lossBd, latBd] = await Promise.all([
+      tepFetchEndpointHttpTestBreakdown().catch(() => null),
+      tepFetchEndpointNetLossByTest().catch(() => null),
+      tepFetchEndpointNetLatencyByTest().catch(() => null),
+    ]);
+    let alertsData = tepAlertsData;
+    if (!alertsData || !Array.isArray(alertsData.rows) || !alertsData.rows.length) {
+      try { alertsData = (await tepFetchAlertsSummary()) || alertsData; } catch (_) { /* brief still useful */ }
+    }
+
+    const stamp = (sec) => new Date(sec * 1000).toISOString().replace('T', ' ').slice(0, 19) + 'Z';
+    const pctOf = (a, b) => (b > 0 ? Math.round((a / b) * 1000) / 10 : 0);
+    const L = [];
+
+    L.push('### HOW TO READ THIS');
+    L.push('A ThousandEyes ENDPOINT triage snapshot from the TE-Optics panel. One test');
+    L.push('is the subject; every other row exists so you can compare against it.');
+    L.push('');
+    L.push('ENDPOINT AGENTS ARE END USERS\' OWN COMPUTERS: laptops and desktops at');
+    L.push('home, in offices, on Wi-Fi, on VPN. Each one tests through that person\'s');
+    L.push('own local network and ISP. So a single failing agent is usually one');
+    L.push('person\'s Wi-Fi or home connection, and a large fleet ALWAYS has a few');
+    L.push('failing in any round. The question is never "did anyone fail" but "is');
+    L.push('this round worse than normal, and is the failure concentrated somewhere".');
+    L.push('');
+    L.push('Metrics, as ThousandEyes defines them:');
+    L.push('  avail  share of agents whose HTTP request succeeded that round, %');
+    L.push('  resp   HTTP response time, ms');
+    L.push('  loss   percent of probes sent that got no reply');
+    L.push('  lat    average round-trip time to the target, ms');
+    L.push('  jit    jitter, ms');
+    L.push('  vpn    the VPN leg of the path, for agents connected over a VPN');
+    L.push('  n      agents that reported in that round');
+    L.push('  err    the phase an HTTP round failed in, then ThousandEyes\' own');
+    L.push('         error text: DNS (name lookup), CONNECT (TCP connect), SSL,');
+    L.push('         SEND, RECEIVE (connected and asked, then nothing came back),');
+    L.push('         HTTP (a bad status, or the request timed out at the HTTP');
+    L.push('         stage). It names the layer that broke; lead with it.');
+    L.push('         An endpoint round sends only about ten probes, so ONE lost probe');
+    L.push('         reads as 10% for that agent. Agents are flagged only past ' + TEP_EP_BRAIN_LOSS_FLAG + '%.');
+    L.push('  rssi   Wi-Fi signal, dBm: -50 excellent, -67 fine, -70 or below weak,');
+    L.push('         -80 or below barely usable.');
+    L.push('ISP comes from whois on the agent\'s PUBLIC address. When that is a');
+    L.push('security or SASE service (Zscaler, Palo Alto Networks Prisma Access,');
+    L.push('Netskope, Cloudflare and the like) the agent\'s traffic is tunnelled');
+    L.push('through that service, so it is the egress point, not the access ISP —');
+    L.push('and a fault there hits everyone behind it at once.');
+    L.push('THE LAYERS ARE INDEPENDENT: 0% loss alongside failing HTTP is common.');
+    L.push('Never infer one layer from the other.');
+    L.push('Reference: https://docs.thousandeyes.com/product-documentation/end-user-monitoring');
+    L.push('');
+    L.push('"!!" marks a row past a flag threshold. "[ok]" marks a known-healthy');
+    L.push('comparator, included on purpose so breadth is judgeable.');
+    L.push('');
+    L.push('### HOW TO TRIAGE   (how to WORK IT OUT, not how to lay out the answer)');
+    L.push(' 1 BREADTH    compare this round\'s failure share with the usual share');
+    L.push('              in the strip. No higher than usual -> background noise,');
+    L.push('              not an incident. Higher, then WHERE is it concentrated:');
+    L.push('              spread across many ISPs -> the target, its provider, or');
+    L.push('              something everyone shares (VPN, proxy, SASE egress) ·');
+    L.push('              one ISP -> that ISP · Wi-Fi / weak signal -> local');
+    L.push('              wireless · VPN only -> the VPN path · one agent -> that');
+    L.push('              person\'s own machine or network.');
+    L.push(' 2 AGENT      is a flagged agent also bad on its other tests? if yes the');
+    L.push('              agent or its local network is the suspect, not this target.');
+    L.push(' 3 TARGET     are other tests to the SAME host also bad?');
+    tepBrainSharedGuidance(L);
+
+    // CAPTURE
+    L.push('### CAPTURE');
+    L.push('Test     ' + testId + ' · ' + name + ' · endpoint ' + (typeKey || 'test'));
+    const cfg = [];
+    if (target) cfg.push('target ' + target);
+    cfg.push(ivl + 's interval');
+    L.push('Config   ' + cfg.join(' · '));
+    if (usedRound != null) {
+      L.push('Round    ' + stamp(usedRound) + (pageTime && usedRound === pageRound
+        ? ' (the round the ThousandEyes page is showing)'
+        : ' (newest round the whole fleet has reported in)'));
+    }
+    L.push('Window   ' + DASH_METRICS_WINDOWS[ctxIdx].label + ' ending ' + stamp(Math.floor(anchorMs / 1000))
+      + (pageTime ? ' (anchored to the time the page is showing, not to now)' : ''));
+    L.push('Taken    ' + new Date().toISOString().replace('T', ' ').slice(0, 19) + 'Z · TE-Optics v' + TEP_VERSION);
+    L.push('');
+
+    // COVERAGE
+    const have = specs.filter((s) => S[s.key]).map((s) => s.key);
+    const absent = specs.filter((s) => !S[s.key]).map((s) => s.label);
+    if (!hasHttp) absent.push('HTTP layer (a Network test has none)');
+    if (!netRows || !netRows.length) absent.push('per-agent network rows for the round');
+    if (hasHttp && (!httpRows || !httpRows.length)) absent.push('per-agent HTTP rows for the round');
+    absent.push('hop-by-hop path traces', 'BGP', 'provider/Internet outage feed');
+    L.push('### COVERAGE   (read before concluding)');
+    L.push('In this snapshot      per-round fleet series: ' + (have.join(', ') || 'none')
+      + (rows.length ? ' · per-agent results for the round' : ''));
+    L.push('NOT in this snapshot  ' + absent.join(' · '));
+    L.push('Agents reporting      ' + rows.length + ' in the round'
+      + (rows.length === 1 ? '  <- BREADTH CANNOT BE ASSESSED from one agent' : ''));
+    L.push('');
+
+    // WHAT STANDS OUT
+    const errRows = rows.filter((o) => o.err);
+    const httpN = rows.filter((o) => o.err !== undefined).length;
+    const availMed = S.avail ? tepEpBrainMedian(S.avail.map((p) => p.v)) : null;
+    const focusAvail = S.avail ? (S.avail.find((p) => p.r === usedRound) || null) : null;
+    L.push('### WHAT STANDS OUT');
+    if (!rows.length && !axis) {
+      L.push('Nothing reported for this test in the window.');
+    } else {
+      if (httpN) {
+        L.push('HTTP: ' + errRows.length + ' of ' + httpN + ' agents failed this round (' + pctOf(errRows.length, httpN) + '%).'
+          + (availMed != null ? ' Usual failure share in the window: ' + tepBrainNum(100 - availMed, 1) + '% (median round).' : '')
+          + (focusAvail ? ' Fleet availability this round: ' + tepBrainNum(focusAvail.v, 1) + '%.' : ''));
+      }
+      const lossy = rows.filter((o) => Number.isFinite(o.loss) && o.loss >= TEP_EP_BRAIN_LOSS_FLAG);
+      const slow = rows.filter((o) => Number.isFinite(o.lat) && o.lat >= TEP_BRAIN_LAT_FLAG_MS);
+      if (netRows && netRows.length) {
+        L.push('Network: ' + lossy.length + ' agent(s) losing more than one probe (>= ' + TEP_EP_BRAIN_LOSS_FLAG + '%), '
+          + slow.length + ' with latency >= ' + TEP_BRAIN_LAT_FLAG_MS + 'ms, of ' + netRows.length + '.');
+      }
+      if (!flagged.length) L.push('No agent past a flag threshold in this round.');
+    }
+    L.push('');
+
+    // Error breakdown
+    if (errRows.length) {
+      const errs = new Map();
+      for (const o of errRows) {
+        const k = o.err + (o.errDetail ? ': ' + o.errDetail : '');
+        errs.set(k, (errs.get(k) || 0) + 1);
+      }
+      L.push('### !! HTTP ERRORS THIS ROUND   (ThousandEyes\' own error text, by count)');
+      for (const [k, n] of [...errs.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12)) L.push('  ' + n + ' x  ' + k);
+      L.push('');
+    }
+
+    // Per-round strips
+    if (axis) {
+      L.push('### PER-ROUND STRIP   (whole fleet, round by round, oldest first; [x] = this round)');
+      const first = tepEpBrainStripLine(axis, usedRound, 0);
+      if (first) {
+        L.push('Rounds ' + stamp(first.from) + ' to ' + stamp(first.to)
+          + (first.leftEdge ? ' (left edge = start of the window, not the start of anything)' : '')
+          + (first.rightEdge ? ' (right edge = the latest data, so "still happening" cannot be ruled out)' : ''));
+      }
+      for (const s of specs) {
+        const line = tepEpBrainStripLine(S[s.key], usedRound, s.dp);
+        if (line) L.push('  ' + s.label.padEnd(20) + line.text);
+      }
+      const nLine = axis.some((p) => Number.isFinite(p.n)) ? tepEpBrainStripLine(axis.map((p) => ({ r: p.r, v: p.n })), usedRound, 0) : null;
+      if (nLine) L.push('  ' + 'agents reporting'.padEnd(20) + nLine.text);
+      L.push('');
+    }
+
+    // Breadth breakdowns
+    if (rows.length > 1) {
+      const groupLine = (label, list) => {
+        const f = list.filter((o) => o.flagged).length;
+        return '  ' + label.padEnd(34) + String(list.length).padStart(5) + ' agents  '
+          + String(f).padStart(4) + ' flagged (' + pctOf(f, list.length) + '%)';
+      };
+      L.push('### BREADTH   (where are the flagged agents? overall ' + pctOf(flagged.length, rows.length) + '% of ' + rows.length + ')');
+      const byIsp = new Map();
+      for (const o of rows) {
+        const k = o.isp || '(unknown ISP)';
+        if (!byIsp.has(k)) byIsp.set(k, []);
+        byIsp.get(k).push(o);
+      }
+      const ispList = [...byIsp.entries()].sort((a, b) =>
+        (b[1].filter((o) => o.flagged).length - a[1].filter((o) => o.flagged).length) || (b[1].length - a[1].length));
+      L.push('By ISP (public egress):');
+      for (const [k, list] of ispList.slice(0, TEP_EP_BRAIN_GROUPS)) L.push(groupLine(k.slice(0, 34), list));
+      if (ispList.length > TEP_EP_BRAIN_GROUPS) L.push('  ... and ' + (ispList.length - TEP_EP_BRAIN_GROUPS) + ' more ISP(s)');
+      L.push('By connection:');
+      const wired = rows.filter((o) => /ethernet/i.test(o.conn || ''));
+      const wifi = rows.filter((o) => /wireless|wi-?fi/i.test(o.conn || ''));
+      const weak = wifi.filter((o) => Number.isFinite(o.rssi) && o.rssi <= TEP_EP_BRAIN_WEAK_RSSI);
+      const vpn = rows.filter((o) => o.vpn);
+      const proxy = rows.filter((o) => o.proxy);
+      if (wired.length) L.push(groupLine('wired', wired));
+      if (wifi.length) L.push(groupLine('Wi-Fi', wifi));
+      if (weak.length) L.push(groupLine('  of which weak signal (<= ' + TEP_EP_BRAIN_WEAK_RSSI + 'dBm)', weak));
+      if (vpn.length) L.push(groupLine('on VPN', vpn));
+      if (vpn.length) L.push(groupLine('not on VPN', rows.filter((o) => !o.vpn)));
+      if (proxy.length) L.push(groupLine('behind a proxy', proxy));
+      L.push('');
+    }
+
+    // Flagged agents, one per line, plus controls on the same ISP
+    const agentLine = (o) => {
+      const bits = [o.name];
+      if (o.isp) bits.push(o.isp);
+      bits.push((o.conn || '?') + (Number.isFinite(o.rssi) ? ' ' + o.rssi + 'dBm' : ''));
+      if (o.vpn) bits.push('VPN' + (Number.isFinite(o.vpnLat) ? ' ' + Math.round(o.vpnLat) + 'ms' : '')
+        + (Number.isFinite(o.vpnLoss) && o.vpnLoss > 0 ? ' ' + o.vpnLoss + '% loss' : ''));
+      bits.push(tepBrainLoss(o.loss) + ' ' + tepBrainLat(o.lat) + (Number.isFinite(o.jit) ? ' jit ' + Math.round(o.jit) + 'ms' : ''));
+      if (o.err) bits.push('ERR ' + o.err + (o.errDetail ? ' ' + o.errDetail : ''));
+      else if (o.code != null) bits.push('HTTP ' + o.code + (Number.isFinite(o.total) ? ' ' + Math.round(o.total) + 'ms' : ''));
+      if (Number.isFinite(o.cpu) && o.cpu >= TEP_EP_BRAIN_HOT_PCT) bits.push('cpu ' + Math.round(o.cpu) + '%');
+      if (Number.isFinite(o.mem) && o.mem >= TEP_EP_BRAIN_HOT_PCT) bits.push('mem ' + Math.round(o.mem) + '%');
+      if (o.icmpBlocked) bits.push('icmp blocked');
+      return bits.join(' · ');
+    };
+    if (flagged.length) {
+      L.push('### FLAGGED AGENTS   (worst first' + (flagged.length > TEP_EP_BRAIN_WORST ? ', ' + TEP_EP_BRAIN_WORST + ' of ' + flagged.length : '') + ')');
+      for (const o of flagged.slice(0, TEP_EP_BRAIN_WORST)) L.push('  !! ' + agentLine(o));
+      const isp = flagged[0].isp;
+      const ctl = rows.filter((o) => !o.flagged && isp && o.isp === isp).slice(0, TEP_BRAIN_MAX_CONTROLS);
+      if (ctl.length) {
+        L.push('Healthy on the same ISP as the worst agent:');
+        for (const o of ctl) L.push('  [ok] ' + agentLine(o));
+      }
+      L.push('');
+    }
+
+    // Same agent, other tests
+    const sibOf = (mid) => {
+      const out = new Map();
+      const add = (bd, key) => {
+        const list = bd && bd.byAgent ? bd.byAgent.get(String(mid)) : null;
+        for (const e of (list || [])) {
+          if (String(e.testId) === testId) continue;
+          if (!out.has(String(e.testId))) {
+            const t = (bd.byTest && bd.byTest.get(e.testId)) || null;
+            out.set(String(e.testId), { id: String(e.testId), name: (t && t.name) || ('endpoint test ' + e.testId) });
+          }
+          out.get(String(e.testId))[key] = e.value;
+        }
+      };
+      add(httpBd, 'avail'); add(lossBd, 'loss'); add(latBd, 'lat');
+      return [...out.values()];
+    };
+    const sibAgents = flagged.slice(0, TEP_BRAIN_MAX_CONTROLS);
+    if (sibAgents.length && (httpBd || lossBd || latBd)) {
+      L.push('### FLAGGED AGENTS, THEIR OTHER TESTS   (' + tepMetricsWindowPhrase() + ' averages, live panel window)');
+      for (const o of sibAgents) {
+        const sibs = sibOf(o.id);
+        L.push(o.name + ':');
+        if (!sibs.length) { L.push('  (no other endpoint test results for this agent)'); continue; }
+        const bad = (s) => (Number.isFinite(s.avail) && s.avail < TEP_EP_BRAIN_SIB_AVAIL_FLAG)
+          || (Number.isFinite(s.loss) && s.loss >= TEP_BRAIN_LOSS_FLAG)
+          || (Number.isFinite(s.lat) && s.lat >= TEP_BRAIN_LAT_FLAG_MS);
+        sibs.sort((a, b) => (bad(b) - bad(a)) || ((a.avail == null ? 101 : a.avail) - (b.avail == null ? 101 : b.avail)));
+        for (const s of sibs.slice(0, TEP_BRAIN_MAX_SIBLINGS)) {
+          L.push('  ' + (bad(s) ? '!! ' : '[ok] ') + s.name
+            + (Number.isFinite(s.avail) ? '  avail ' + tepBrainNum(s.avail, 1) + '%' : '')
+            + '  ' + tepBrainLoss(s.loss) + '  ' + tepBrainLat(s.lat));
+        }
+      }
+      L.push('');
+    }
+
+    // Other endpoint tests to the same host
+    const hostOf = (t) => { try { return String(getEndpointTestServerHost(t) || '').toLowerCase(); } catch (_) { return ''; } };
+    const myHost = subject ? hostOf(subject) : '';
+    if (myHost && tepBrainHostIsReal(myHost)) {
+      const same = (Array.isArray(allEndpointTests) ? allEndpointTests : [])
+        .filter((t) => String(getEndpointTestId(t) || '') !== testId && hostOf(t) === myHost);
+      L.push('### OTHER ENDPOINT TESTS TO ' + myHost + '   (target corroboration)');
+      if (!same.length) L.push('(none)');
+      for (const t of same.slice(0, TEP_BRAIN_MAX_SIBLINGS)) {
+        const id = String(getEndpointTestId(t));
+        const mean = (bd) => {
+          const e = bd && bd.byTest ? bd.byTest.get(id) : null;
+          return e && e.vals && e.vals.length ? e.vals.reduce((a, b) => a + b, 0) / e.vals.length : null;
+        };
+        const av = mean(httpBd);
+        const lo = mean(lossBd);
+        const la = mean(latBd);
+        L.push('  ' + getEndpointTestName(t) + ((av == null && lo == null && la == null)
+          ? '  (no results in the window - disabled, or no agents assigned)'
+          : (av != null ? '  avail ' + tepBrainNum(av, 1) + '%' : '') + '  ' + tepBrainLoss(lo) + '  ' + tepBrainLat(la)));
+      }
+      L.push('');
+    }
+
+    // Providers to look up
+    const provs = [];
+    for (const [k, list] of (rows.length ? [...rows.reduce((m, o) => {
+      if (o.flagged && o.isp) m.set(o.isp, (m.get(o.isp) || 0) + 1);
+      return m;
+    }, new Map()).entries()].sort((a, b) => b[1] - a[1]) : [])) {
+      provs.push(k + ' (' + list + ' flagged agent' + (list === 1 ? '' : 's') + ')');
+    }
+    const ips = [...new Set(rows.map((o) => o.serverIp).filter(Boolean))].slice(0, 5);
+    if (myHost || provs.length) {
+      L.push('### PROVIDERS IN THIS PATH   (look up EVERY one of these)');
+      if (myHost) L.push('  target ' + myHost + (ips.length ? ' (resolved to ' + ips.join(', ') + ')' : '')
+        + ' - and whoever hosts or fronts it (CDN / cloud)');
+      for (const p of provs.slice(0, 6)) L.push('  ' + p);
+      L.push('');
+    }
+
+    // Alerts
+    L.push('### ACTIVE ALERTS');
+    const alertRows = (alertsData && Array.isArray(alertsData.rows)) ? alertsData.rows : [];
+    const mine = alertRows.filter((a) => {
+      const t = a && a._embedded && a._embedded.test;
+      return String(t && t.id != null ? t.id : (a && a.testId)) === testId;
+    });
+    if (!alertRows.length) L.push('(alert list not loaded in this panel session)');
+    else if (!mine.length) L.push('(no active alert on this test; ' + alertRows.length + ' active elsewhere in the account)');
+    for (const a of mine) {
+      const r = (a._embedded && a._embedded.rule) || {};
+      const startMs = tepAlertStartMs(a);
+      L.push('  ' + String(a.severity || '?').toUpperCase() + '  ' + (r.name || 'rule')
+        + (startMs ? '  since ' + new Date(startMs).toISOString().replace('T', ' ').slice(0, 16) + 'Z' : ''));
+    }
+    L.push('');
+
+    let text = L.join('\n');
+    let truncated = false;
+    if (text.length > TEP_BRAIN_MAX_BYTES) {
+      text = text.slice(0, TEP_BRAIN_MAX_BYTES) + '\n\n[truncated at ' + TEP_BRAIN_MAX_BYTES + ' characters]';
+      truncated = true;
+    }
+    log(`Triage brief (endpoint): ${text.length} chars · ${rows.length} agents · ${flagged.length} flagged · round ${usedRound != null ? stamp(usedRound) : 'n/a'}`, 'tep-log-info');
+    return { text, meta: { bytes: text.length, truncated, agents: rows.length, flagged: flagged.length } };
+  }
+
+  /** The card click-handler branch for data-action="brain". `kind` is
+   *  'endpoint' for the endpoint list, whose tests need their own brief. */
+  async function tepHandleBrainAction(tid, btn, e, kind) {
     if (e) { e.stopPropagation(); e.preventDefault(); }
     if (btn && btn.classList.contains('tep-test-brain--busy')) return;
     if (btn) btn.classList.add('tep-test-brain--busy');
     const done = toastProcessing('Building triage brief…');
     let bundle = null;
     try {
-      bundle = await tepBuildTriageBundle(tid);
+      bundle = kind === 'endpoint' ? await tepBuildEndpointTriageBundle(tid) : await tepBuildTriageBundle(tid);
     } catch (err) {
       log(`Triage brief: build failed — ${err && err.message ? err.message : err}`, 'tep-log-info');
     }
@@ -19943,7 +20586,7 @@
         const btn = e.target.closest('[data-action]');
         if (!btn) return;
         const action = btn.dataset.action;
-        if (action === 'brain') { void tepHandleBrainAction(tid, btn, e); return; }
+        if (action === 'brain') { void tepHandleBrainAction(tid, btn, e, 'endpoint'); return; }
         if (action === 'edit') {
           e.stopPropagation();
           e.preventDefault();
@@ -21049,6 +21692,13 @@
   const TEP_MERC_YTOP = Math.log(Math.tan(Math.PI / 4 + (TEP_MAP_LAT_MAX * Math.PI) / 360));
 
   const TEP_GEO = {"cities":{"new york|us":[40.71,-74.01],"new york":[40.71,-74.01],"los angeles|us":[34.05,-118.24],"los angeles":[34.05,-118.24],"chicago|us":[41.88,-87.63],"chicago":[41.88,-87.63],"houston|us":[29.76,-95.37],"houston":[29.76,-95.37],"phoenix|us":[33.45,-112.07],"phoenix":[33.45,-112.07],"philadelphia|us":[39.95,-75.17],"philadelphia":[39.95,-75.17],"san antonio|us":[29.42,-98.49],"san antonio":[29.42,-98.49],"san diego|us":[32.72,-117.16],"san diego":[32.72,-117.16],"dallas|us":[32.78,-96.8],"dallas":[32.78,-96.8],"san jose|us":[37.34,-121.89],"san jose":[37.34,-121.89],"austin|us":[30.27,-97.74],"austin":[30.27,-97.74],"jacksonville|us":[30.33,-81.66],"jacksonville":[30.33,-81.66],"san francisco|us":[37.77,-122.42],"san francisco":[37.77,-122.42],"columbus|us":[39.96,-83.0],"columbus":[39.96,-83.0],"fort worth|us":[32.76,-97.33],"fort worth":[32.76,-97.33],"indianapolis|us":[39.77,-86.16],"indianapolis":[39.77,-86.16],"charlotte|us":[35.23,-80.84],"charlotte":[35.23,-80.84],"seattle|us":[47.61,-122.33],"seattle":[47.61,-122.33],"denver|us":[39.74,-104.99],"denver":[39.74,-104.99],"washington|us":[38.9,-77.04],"washington":[38.9,-77.04],"boston|us":[42.36,-71.06],"boston":[42.36,-71.06],"nashville|us":[36.16,-86.78],"nashville":[36.16,-86.78],"baltimore|us":[39.29,-76.61],"baltimore":[39.29,-76.61],"portland|us":[45.52,-122.68],"portland":[45.52,-122.68],"las vegas|us":[36.17,-115.14],"las vegas":[36.17,-115.14],"milwaukee|us":[43.04,-87.91],"milwaukee":[43.04,-87.91],"atlanta|us":[33.75,-84.39],"atlanta":[33.75,-84.39],"miami|us":[25.76,-80.19],"miami":[25.76,-80.19],"raleigh|us":[35.78,-78.64],"raleigh":[35.78,-78.64],"minneapolis|us":[44.98,-93.27],"minneapolis":[44.98,-93.27],"tampa|us":[27.95,-82.46],"tampa":[27.95,-82.46],"orlando|us":[28.54,-81.38],"orlando":[28.54,-81.38],"pittsburgh|us":[40.44,-79.996],"pittsburgh":[40.44,-79.996],"cincinnati|us":[39.1,-84.51],"cincinnati":[39.1,-84.51],"kansas city|us":[39.1,-94.58],"kansas city":[39.1,-94.58],"cleveland|us":[41.5,-81.69],"cleveland":[41.5,-81.69],"st. louis|us":[38.63,-90.2],"st. louis":[38.63,-90.2],"sacramento|us":[38.58,-121.49],"sacramento":[38.58,-121.49],"salt lake city|us":[40.76,-111.89],"salt lake city":[40.76,-111.89],"louisville|us":[38.25,-85.76],"louisville":[38.25,-85.76],"allentown|us":[40.6,-75.47],"allentown":[40.6,-75.47],"detroit|us":[42.33,-83.05],"detroit":[42.33,-83.05],"newark|us":[40.74,-74.17],"newark":[40.74,-74.17],"buffalo|us":[42.89,-78.88],"buffalo":[42.89,-78.88],"richmond|us":[37.54,-77.44],"richmond":[37.54,-77.44],"manhattan|us":[40.78,-73.97],"manhattan":[40.78,-73.97],"brooklyn|us":[40.65,-73.95],"brooklyn":[40.65,-73.95],"queens|us":[40.72,-73.79],"queens":[40.72,-73.79],"jamaica|us":[40.7,-73.81],"jamaica":[40.7,-73.81],"toronto|ca":[43.65,-79.38],"toronto":[43.65,-79.38],"montreal|ca":[45.5,-73.57],"montreal":[45.5,-73.57],"vancouver|ca":[49.28,-123.12],"vancouver":[49.28,-123.12],"calgary|ca":[51.05,-114.07],"calgary":[51.05,-114.07],"ottawa|ca":[45.42,-75.7],"ottawa":[45.42,-75.7],"edmonton|ca":[53.55,-113.49],"edmonton":[53.55,-113.49],"mexico city|mx":[19.43,-99.13],"mexico city":[19.43,-99.13],"guadalajara|mx":[20.67,-103.35],"guadalajara":[20.67,-103.35],"monterrey|mx":[25.69,-100.32],"monterrey":[25.69,-100.32],"sao paulo|br":[-23.55,-46.63],"sao paulo":[-23.55,-46.63],"rio de janeiro|br":[-22.91,-43.17],"rio de janeiro":[-22.91,-43.17],"brasilia|br":[-15.79,-47.88],"brasilia":[-15.79,-47.88],"buenos aires|ar":[-34.6,-58.38],"buenos aires":[-34.6,-58.38],"santiago|cl":[-33.45,-70.67],"santiago":[-33.45,-70.67],"lima|pe":[-12.05,-77.04],"lima":[-12.05,-77.04],"bogota|co":[4.71,-74.07],"bogota":[4.71,-74.07],"caracas|ve":[10.48,-66.9],"caracas":[10.48,-66.9],"quito|ec":[-0.18,-78.47],"quito":[-0.18,-78.47],"panama city|pa":[8.98,-79.52],"panama city":[8.98,-79.52],"san jose|cr":[9.93,-84.08],"london|gb":[51.51,-0.13],"london":[51.51,-0.13],"manchester|gb":[53.48,-2.24],"manchester":[53.48,-2.24],"dublin|ie":[53.35,-6.26],"dublin":[53.35,-6.26],"paris|fr":[48.86,2.35],"paris":[48.86,2.35],"marseille|fr":[43.3,5.37],"marseille":[43.3,5.37],"madrid|es":[40.42,-3.7],"madrid":[40.42,-3.7],"barcelona|es":[41.39,2.17],"barcelona":[41.39,2.17],"lisbon|pt":[38.72,-9.14],"lisbon":[38.72,-9.14],"berlin|de":[52.52,13.4],"berlin":[52.52,13.4],"munich|de":[48.14,11.58],"munich":[48.14,11.58],"frankfurt|de":[50.11,8.68],"frankfurt":[50.11,8.68],"hamburg|de":[53.55,9.99],"hamburg":[53.55,9.99],"amsterdam|nl":[52.37,4.9],"amsterdam":[52.37,4.9],"brussels|be":[50.85,4.35],"brussels":[50.85,4.35],"zurich|ch":[47.37,8.54],"zurich":[47.37,8.54],"geneva|ch":[46.2,6.14],"geneva":[46.2,6.14],"vienna|at":[48.21,16.37],"vienna":[48.21,16.37],"rome|it":[41.9,12.5],"rome":[41.9,12.5],"milan|it":[45.46,9.19],"milan":[45.46,9.19],"warsaw|pl":[52.23,21.01],"warsaw":[52.23,21.01],"prague|cz":[50.08,14.44],"prague":[50.08,14.44],"stockholm|se":[59.33,18.07],"stockholm":[59.33,18.07],"oslo|no":[59.91,10.75],"oslo":[59.91,10.75],"copenhagen|dk":[55.68,12.57],"copenhagen":[55.68,12.57],"helsinki|fi":[60.17,24.94],"helsinki":[60.17,24.94],"athens|gr":[37.98,23.73],"athens":[37.98,23.73],"budapest|hu":[47.5,19.04],"budapest":[47.5,19.04],"bucharest|ro":[44.43,26.1],"bucharest":[44.43,26.1],"kyiv|ua":[50.45,30.52],"kyiv":[50.45,30.52],"moscow|ru":[55.75,37.62],"moscow":[55.75,37.62],"saint petersburg|ru":[59.94,30.31],"saint petersburg":[59.94,30.31],"istanbul|tr":[41.01,28.98],"istanbul":[41.01,28.98],"ankara|tr":[39.93,32.86],"ankara":[39.93,32.86],"dubai|ae":[25.2,55.27],"dubai":[25.2,55.27],"abu dhabi|ae":[24.45,54.38],"abu dhabi":[24.45,54.38],"riyadh|sa":[24.71,46.68],"riyadh":[24.71,46.68],"tel aviv|il":[32.09,34.78],"tel aviv":[32.09,34.78],"jerusalem|il":[31.78,35.22],"jerusalem":[31.78,35.22],"doha|qa":[25.29,51.53],"doha":[25.29,51.53],"cairo|eg":[30.04,31.24],"cairo":[30.04,31.24],"lagos|ng":[6.52,3.38],"lagos":[6.52,3.38],"nairobi|ke":[-1.29,36.82],"nairobi":[-1.29,36.82],"johannesburg|za":[-26.2,28.05],"johannesburg":[-26.2,28.05],"cape town|za":[-33.92,18.42],"cape town":[-33.92,18.42],"casablanca|ma":[33.57,-7.59],"casablanca":[33.57,-7.59],"accra|gh":[5.6,-0.19],"accra":[5.6,-0.19],"addis ababa|et":[9.03,38.74],"addis ababa":[9.03,38.74],"tokyo|jp":[35.68,139.69],"tokyo":[35.68,139.69],"osaka|jp":[34.69,135.5],"osaka":[34.69,135.5],"seoul|kr":[37.57,126.98],"seoul":[37.57,126.98],"beijing|cn":[39.9,116.41],"beijing":[39.9,116.41],"shanghai|cn":[31.23,121.47],"shanghai":[31.23,121.47],"shenzhen|cn":[22.54,114.06],"shenzhen":[22.54,114.06],"guangzhou|cn":[23.13,113.26],"guangzhou":[23.13,113.26],"hong kong|hk":[22.32,114.17],"hong kong":[22.32,114.17],"taipei|tw":[25.03,121.57],"taipei":[25.03,121.57],"singapore|sg":[1.35,103.82],"singapore":[1.35,103.82],"bangkok|th":[13.76,100.5],"bangkok":[13.76,100.5],"kuala lumpur|my":[3.14,101.69],"kuala lumpur":[3.14,101.69],"jakarta|id":[-6.21,106.85],"jakarta":[-6.21,106.85],"manila|ph":[14.6,120.98],"manila":[14.6,120.98],"ho chi minh city|vn":[10.82,106.63],"ho chi minh city":[10.82,106.63],"hanoi|vn":[21.03,105.85],"hanoi":[21.03,105.85],"mumbai|in":[19.08,72.88],"mumbai":[19.08,72.88],"delhi|in":[28.61,77.21],"delhi":[28.61,77.21],"bangalore|in":[12.97,77.59],"bangalore":[12.97,77.59],"bengaluru|in":[12.97,77.59],"bengaluru":[12.97,77.59],"chennai|in":[13.08,80.27],"chennai":[13.08,80.27],"hyderabad|in":[17.39,78.49],"hyderabad":[17.39,78.49],"kolkata|in":[22.57,88.36],"kolkata":[22.57,88.36],"karachi|pk":[24.86,67.0],"karachi":[24.86,67.0],"dhaka|bd":[23.81,90.41],"dhaka":[23.81,90.41],"sydney|au":[-33.87,151.21],"sydney":[-33.87,151.21],"melbourne|au":[-37.81,144.96],"melbourne":[-37.81,144.96],"brisbane|au":[-27.47,153.03],"brisbane":[-27.47,153.03],"perth|au":[-31.95,115.86],"perth":[-31.95,115.86],"auckland|nz":[-36.85,174.76],"auckland":[-36.85,174.76],"wellington|nz":[-41.29,174.78],"wellington":[-41.29,174.78]},"states":{"alabama":[32.8,-86.8],"al":[32.8,-86.8],"alaska":[64.2,-149.5],"ak":[64.2,-149.5],"arizona":[34.2,-111.7],"az":[34.2,-111.7],"arkansas":[34.9,-92.4],"ar":[34.9,-92.4],"california":[37.2,-119.4],"ca":[37.2,-119.4],"colorado":[39.0,-105.5],"co":[39.0,-105.5],"connecticut":[41.6,-72.7],"ct":[41.6,-72.7],"delaware":[39.0,-75.5],"de":[39.0,-75.5],"florida":[28.6,-82.4],"fl":[28.6,-82.4],"georgia":[32.6,-83.4],"ga":[32.6,-83.4],"hawaii":[20.3,-156.4],"hi":[20.3,-156.4],"idaho":[44.4,-114.6],"id":[44.4,-114.6],"illinois":[40.0,-89.2],"il":[40.0,-89.2],"indiana":[39.9,-86.3],"in":[39.9,-86.3],"iowa":[42.0,-93.5],"ia":[42.0,-93.5],"kansas":[38.5,-98.4],"ks":[38.5,-98.4],"kentucky":[37.5,-85.3],"ky":[37.5,-85.3],"louisiana":[31.0,-92.0],"la":[31.0,-92.0],"maine":[45.4,-69.2],"me":[45.4,-69.2],"maryland":[39.0,-76.8],"md":[39.0,-76.8],"massachusetts":[42.3,-71.8],"ma":[42.3,-71.8],"michigan":[44.3,-85.6],"mi":[44.3,-85.6],"minnesota":[46.3,-94.3],"mn":[46.3,-94.3],"mississippi":[32.7,-89.7],"ms":[32.7,-89.7],"missouri":[38.4,-92.5],"mo":[38.4,-92.5],"montana":[47.0,-109.6],"mt":[47.0,-109.6],"nebraska":[41.5,-99.8],"ne":[41.5,-99.8],"nevada":[39.3,-116.6],"nv":[39.3,-116.6],"new hampshire":[43.7,-71.6],"nh":[43.7,-71.6],"new jersey":[40.2,-74.7],"nj":[40.2,-74.7],"new mexico":[34.4,-106.1],"nm":[34.4,-106.1],"new york":[42.9,-75.5],"ny":[42.9,-75.5],"north carolina":[35.6,-79.4],"nc":[35.6,-79.4],"north dakota":[47.5,-100.5],"nd":[47.5,-100.5],"ohio":[40.3,-82.8],"oh":[40.3,-82.8],"oklahoma":[35.6,-97.5],"ok":[35.6,-97.5],"oregon":[44.0,-120.5],"or":[44.0,-120.5],"pennsylvania":[40.9,-77.8],"pa":[40.9,-77.8],"rhode island":[41.7,-71.6],"ri":[41.7,-71.6],"south carolina":[33.9,-80.9],"sc":[33.9,-80.9],"south dakota":[44.4,-100.2],"sd":[44.4,-100.2],"tennessee":[35.9,-86.4],"tn":[35.9,-86.4],"texas":[31.5,-99.3],"tx":[31.5,-99.3],"utah":[39.3,-111.7],"ut":[39.3,-111.7],"vermont":[44.1,-72.7],"vt":[44.1,-72.7],"virginia":[37.5,-78.9],"va":[37.5,-78.9],"washington":[47.4,-120.5],"wa":[47.4,-120.5],"west virginia":[38.6,-80.6],"wv":[38.6,-80.6],"wisconsin":[44.6,-89.9],"wi":[44.6,-89.9],"wyoming":[43.0,-107.6],"wy":[43.0,-107.6],"district of columbia":[38.9,-77.0],"dc":[38.9,-77.0]},"countries":{"ad":[42.5,1.6],"ae":[23.9,54.3],"af":[33.9,67.7],"ag":[17.1,-61.8],"ai":[18.2,-63.1],"al":[41.1,20.0],"am":[40.3,45.0],"ao":[-11.2,17.9],"ar":[-38.4,-63.6],"at":[47.5,14.5],"au":[-25.3,133.8],"aw":[12.5,-69.9],"az":[40.1,47.6],"ba":[43.9,17.7],"bb":[13.2,-59.5],"bd":[23.7,90.4],"be":[50.5,4.5],"bf":[12.2,-1.6],"bg":[42.7,25.5],"bh":[26.0,50.6],"bi":[-3.4,29.9],"bj":[9.3,2.3],"bm":[32.3,-64.8],"bn":[4.5,114.7],"bo":[-16.3,-63.6],"br":[-14.2,-51.9],"bs":[25.0,-77.4],"bt":[27.5,90.4],"bw":[-22.3,24.7],"by":[53.7,27.9],"bz":[17.2,-88.5],"ca":[56.1,-106.3],"cd":[-4.0,21.8],"cf":[6.6,20.9],"cg":[-0.2,15.8],"ch":[46.8,8.2],"ci":[7.5,-5.5],"cl":[-35.7,-71.5],"cm":[7.4,12.4],"cn":[35.9,104.2],"co":[4.6,-74.3],"cr":[9.7,-83.8],"cu":[21.5,-77.8],"cv":[16.0,-24.0],"cy":[35.1,33.4],"cz":[49.8,15.5],"de":[51.2,10.5],"dj":[11.8,42.6],"dk":[56.3,9.5],"dm":[15.4,-61.4],"do":[18.7,-70.2],"dz":[28.0,1.7],"ec":[-1.8,-78.2],"ee":[58.6,25.0],"eg":[26.8,30.8],"er":[15.2,39.8],"es":[40.5,-3.7],"et":[9.1,40.5],"fi":[61.9,25.7],"fj":[-17.7,178.1],"fk":[-51.8,-59.5],"fm":[7.4,150.6],"fo":[62.0,-6.9],"fr":[46.2,2.2],"ga":[-0.8,11.6],"gb":[54.0,-2.0],"gd":[12.1,-61.7],"ge":[42.3,43.4],"gf":[3.9,-53.1],"gg":[49.5,-2.6],"gh":[7.9,-1.0],"gl":[71.7,-42.6],"gm":[13.4,-15.3],"gn":[9.9,-9.7],"gp":[16.2,-61.6],"gq":[1.7,10.3],"gr":[39.1,21.8],"gt":[15.8,-90.2],"gu":[13.4,144.8],"gw":[11.8,-15.2],"gy":[4.9,-58.9],"hk":[22.3,114.2],"hn":[15.2,-86.2],"hr":[45.1,15.2],"ht":[19.0,-72.3],"hu":[47.2,19.5],"id":[-0.8,113.9],"ie":[53.4,-8.2],"il":[31.0,34.9],"im":[54.2,-4.5],"in":[20.6,79.0],"iq":[33.2,43.7],"ir":[32.4,53.7],"is":[65.0,-19.0],"it":[41.9,12.6],"je":[49.2,-2.1],"jm":[18.1,-77.3],"jo":[30.6,36.2],"jp":[36.2,138.3],"ke":[-0.0,37.9],"kg":[41.2,74.8],"kh":[12.6,104.9],"ki":[1.9,-157.4],"km":[-11.6,43.3],"kn":[17.4,-62.8],"kp":[40.3,127.5],"kr":[35.9,127.8],"kw":[29.3,47.5],"ky":[19.5,-80.6],"kz":[48.0,66.9],"la":[19.9,102.5],"lb":[33.9,35.9],"lc":[13.9,-61.0],"li":[47.2,9.6],"lk":[7.9,80.8],"lr":[6.4,-9.4],"ls":[-29.6,28.2],"lt":[55.2,23.9],"lu":[49.8,6.1],"lv":[56.9,24.6],"ly":[26.3,17.2],"ma":[31.8,-7.1],"mc":[43.7,7.4],"md":[47.4,28.4],"me":[42.7,19.4],"mg":[-18.8,46.9],"mk":[41.6,21.7],"ml":[17.6,-4.0],"mm":[21.9,95.9],"mn":[46.9,103.8],"mo":[22.2,113.5],"mp":[15.2,145.7],"mq":[14.6,-61.0],"mr":[21.0,-10.9],"mt":[35.9,14.4],"mu":[-20.3,57.6],"mv":[3.2,73.2],"mw":[-13.3,34.3],"mx":[23.6,-102.6],"my":[4.2,101.9],"mz":[-18.7,35.5],"na":[-22.9,18.5],"nc":[-20.9,165.6],"ne":[17.6,8.1],"ng":[9.1,8.7],"ni":[12.9,-85.2],"nl":[52.1,5.3],"no":[60.5,8.5],"np":[28.4,84.1],"nz":[-40.9,174.9],"om":[21.5,55.9],"pa":[8.5,-80.8],"pe":[-9.2,-75.0],"pf":[-17.7,-149.4],"pg":[-6.3,143.9],"ph":[12.9,121.8],"pk":[30.4,69.3],"pl":[51.9,19.1],"pr":[18.2,-66.4],"ps":[31.9,35.2],"pt":[39.4,-8.2],"py":[-23.4,-58.4],"qa":[25.4,51.2],"re":[-21.1,55.5],"ro":[45.9,25.0],"rs":[44.0,21.0],"ru":[61.5,105.3],"rw":[-1.9,29.9],"sa":[23.9,45.1],"sb":[-9.6,160.2],"sc":[-4.7,55.5],"sd":[12.9,30.2],"se":[60.1,18.6],"sg":[1.35,103.8],"si":[46.2,15.0],"sk":[48.7,19.7],"sl":[8.5,-11.8],"sm":[43.9,12.5],"sn":[14.5,-14.5],"so":[5.2,46.2],"sr":[3.9,-56.0],"ss":[7.9,29.7],"st":[0.2,6.6],"sv":[13.8,-88.9],"sy":[34.8,39.0],"sz":[-26.5,31.5],"tc":[21.7,-71.8],"td":[15.5,18.7],"tg":[8.6,0.8],"th":[15.9,101.0],"tj":[38.9,71.3],"tl":[-8.9,125.7],"tm":[38.97,59.6],"tn":[33.9,9.6],"to":[-21.2,-175.2],"tr":[38.96,35.2],"tt":[10.7,-61.2],"tw":[23.7,121.0],"tz":[-6.4,34.9],"ua":[48.4,31.2],"ug":[1.4,32.3],"us":[39.8,-98.6],"uy":[-32.5,-55.8],"uz":[41.4,64.6],"va":[41.9,12.5],"vc":[12.98,-61.3],"ve":[6.4,-66.6],"vg":[18.4,-64.6],"vi":[18.3,-64.9],"vn":[14.06,108.3],"vu":[-15.4,166.96],"ws":[-13.8,-172.1],"xk":[42.6,20.9],"ye":[15.6,48.5],"yt":[-12.8,45.2],"za":[-30.6,22.9],"zm":[-13.1,27.8],"zw":[-19.0,29.2],"united states":[39.8,-98.6],"united states of america":[39.8,-98.6],"usa":[39.8,-98.6],"u.s.":[39.8,-98.6],"u.s.a.":[39.8,-98.6],"united kingdom":[54.0,-2.0],"uk":[54.0,-2.0],"great britain":[54.0,-2.0],"england":[54.0,-2.0],"scotland":[54.0,-2.0],"wales":[54.0,-2.0],"south korea":[35.9,127.8],"korea":[35.9,127.8],"republic of korea":[35.9,127.8],"north korea":[40.3,127.5],"russia":[61.5,105.3],"russian federation":[61.5,105.3],"china":[35.9,104.2],"india":[20.6,79.0],"japan":[36.2,138.3],"germany":[51.2,10.5],"france":[46.2,2.2],"spain":[40.5,-3.7],"italy":[41.9,12.6],"canada":[56.1,-106.3],"mexico":[23.6,-102.6],"brazil":[-14.2,-51.9],"australia":[-25.3,133.8],"netherlands":[52.1,5.3],"holland":[52.1,5.3],"ireland":[53.4,-8.2],"united arab emirates":[23.9,54.3],"uae":[23.9,54.3],"saudi arabia":[23.9,45.1],"south africa":[-30.6,22.9],"new zealand":[-40.9,174.9],"czech republic":[49.8,15.5],"czechia":[49.8,15.5],"hong kong":[22.3,114.2],"taiwan":[23.7,121.0],"vietnam":[14.06,108.3],"viet nam":[14.06,108.3],"philippines":[12.9,121.8],"indonesia":[-0.8,113.9],"malaysia":[4.2,101.9],"singapore":[1.35,103.8],"thailand":[15.9,101.0],"turkey":[38.96,35.2],"turkiye":[38.96,35.2],"poland":[51.9,19.1],"sweden":[60.1,18.6],"norway":[60.5,8.5],"finland":[61.9,25.7],"denmark":[56.3,9.5],"switzerland":[46.8,8.2],"austria":[47.5,14.5],"belgium":[50.5,4.5],"portugal":[39.4,-8.2],"greece":[39.1,21.8],"israel":[31.0,34.9],"egypt":[26.8,30.8],"nigeria":[9.1,8.7],"kenya":[-0.0,37.9],"argentina":[-38.4,-63.6],"chile":[-35.7,-71.5],"colombia":[4.6,-74.3],"peru":[-9.2,-75.0],"venezuela":[6.4,-66.6],"ukraine":[48.4,31.2],"romania":[45.9,25.0],"hungary":[47.2,19.5],"bulgaria":[42.7,25.5],"croatia":[45.1,15.2],"serbia":[44.0,21.0],"slovakia":[48.7,19.7],"slovenia":[46.2,15.0],"lithuania":[55.2,23.9],"latvia":[56.9,24.6],"estonia":[58.6,25.0],"iceland":[65.0,-19.0],"luxembourg":[49.8,6.1],"pakistan":[30.4,69.3],"bangladesh":[23.7,90.4],"sri lanka":[7.9,80.8],"nepal":[28.4,84.1],"myanmar":[21.9,95.9],"burma":[21.9,95.9],"cambodia":[12.6,104.9],"laos":[19.9,102.5],"mongolia":[46.9,103.8],"kazakhstan":[48.0,66.9],"uzbekistan":[41.4,64.6],"iran":[32.4,53.7],"iraq":[33.2,43.7],"jordan":[30.6,36.2],"lebanon":[33.9,35.9],"syria":[34.8,39.0],"kuwait":[29.3,47.5],"qatar":[25.4,51.2],"bahrain":[26.0,50.6],"oman":[21.5,55.9],"yemen":[15.6,48.5],"morocco":[31.8,-7.1],"algeria":[28.0,1.7],"tunisia":[33.9,9.6],"libya":[26.3,17.2],"sudan":[12.9,30.2],"ethiopia":[9.1,40.5],"tanzania":[-6.4,34.9],"uganda":[1.4,32.3],"ghana":[7.9,-1.0],"ivory coast":[7.5,-5.5],"cote d'ivoire":[7.5,-5.5],"cameroon":[7.4,12.4],"angola":[-11.2,17.9],"zimbabwe":[-19.0,29.2],"zambia":[-13.1,27.8],"mozambique":[-18.7,35.5],"botswana":[-22.3,24.7],"namibia":[-22.9,18.5],"senegal":[14.5,-14.5],"dominican republic":[18.7,-70.2],"puerto rico":[18.2,-66.4],"costa rica":[9.7,-83.8],"panama":[8.5,-80.8],"guatemala":[15.8,-90.2],"honduras":[15.2,-86.2],"el salvador":[13.8,-88.9],"nicaragua":[12.9,-85.2],"cuba":[21.5,-77.8],"jamaica":[18.1,-77.3],"bahamas":[25.0,-77.4],"trinidad and tobago":[10.7,-61.2],"uruguay":[-32.5,-55.8],"paraguay":[-23.4,-58.4],"bolivia":[-16.3,-63.6],"ecuador":[-1.8,-78.2],"belarus":[53.7,27.9],"moldova":[47.4,28.4],"georgia":[42.3,43.4],"armenia":[40.3,45.0],"azerbaijan":[40.1,47.6],"bosnia and herzegovina":[43.9,17.7],"north macedonia":[41.6,21.7],"macedonia":[41.6,21.7],"montenegro":[42.7,19.4],"albania":[41.1,20.0],"kosovo":[42.6,20.9],"malta":[35.9,14.4],"cyprus":[35.1,33.4],"fiji":[-17.7,178.1]},"cc":{"ad":"ad","ae":"ae","af":"af","ag":"ag","ai":"ai","al":"al","am":"am","ao":"ao","ar":"ar","at":"at","au":"au","aw":"aw","az":"az","ba":"ba","bb":"bb","bd":"bd","be":"be","bf":"bf","bg":"bg","bh":"bh","bi":"bi","bj":"bj","bm":"bm","bn":"bn","bo":"bo","br":"br","bs":"bs","bt":"bt","bw":"bw","by":"by","bz":"bz","ca":"ca","cd":"cd","cf":"cf","cg":"cg","ch":"ch","ci":"ci","cl":"cl","cm":"cm","cn":"cn","co":"co","cr":"cr","cu":"cu","cv":"cv","cy":"cy","cz":"cz","de":"de","dj":"dj","dk":"dk","dm":"dm","do":"do","dz":"dz","ec":"ec","ee":"ee","eg":"eg","er":"er","es":"es","et":"et","fi":"fi","fj":"fj","fk":"fk","fm":"fm","fo":"fo","fr":"fr","ga":"ga","gb":"gb","gd":"gd","ge":"ge","gf":"gf","gg":"gg","gh":"gh","gl":"gl","gm":"gm","gn":"gn","gp":"gp","gq":"gq","gr":"gr","gt":"gt","gu":"gu","gw":"gw","gy":"gy","hk":"hk","hn":"hn","hr":"hr","ht":"ht","hu":"hu","id":"id","ie":"ie","il":"il","im":"im","in":"in","iq":"iq","ir":"ir","is":"is","it":"it","je":"je","jm":"jm","jo":"jo","jp":"jp","ke":"ke","kg":"kg","kh":"kh","ki":"ki","km":"km","kn":"kn","kp":"kp","kr":"kr","kw":"kw","ky":"ky","kz":"kz","la":"la","lb":"lb","lc":"lc","li":"li","lk":"lk","lr":"lr","ls":"ls","lt":"lt","lu":"lu","lv":"lv","ly":"ly","ma":"ma","mc":"mc","md":"md","me":"me","mg":"mg","mk":"mk","ml":"ml","mm":"mm","mn":"mn","mo":"mo","mp":"mp","mq":"mq","mr":"mr","mt":"mt","mu":"mu","mv":"mv","mw":"mw","mx":"mx","my":"my","mz":"mz","na":"na","nc":"nc","ne":"ne","ng":"ng","ni":"ni","nl":"nl","no":"no","np":"np","nz":"nz","om":"om","pa":"pa","pe":"pe","pf":"pf","pg":"pg","ph":"ph","pk":"pk","pl":"pl","pr":"pr","ps":"ps","pt":"pt","py":"py","qa":"qa","re":"re","ro":"ro","rs":"rs","ru":"ru","rw":"rw","sa":"sa","sb":"sb","sc":"sc","sd":"sd","se":"se","sg":"sg","si":"si","sk":"sk","sl":"sl","sm":"sm","sn":"sn","so":"so","sr":"sr","ss":"ss","st":"st","sv":"sv","sy":"sy","sz":"sz","tc":"tc","td":"td","tg":"tg","th":"th","tj":"tj","tl":"tl","tm":"tm","tn":"tn","to":"to","tr":"tr","tt":"tt","tw":"tw","tz":"tz","ua":"ua","ug":"ug","us":"us","uy":"uy","uz":"uz","va":"va","vc":"vc","ve":"ve","vg":"vg","vi":"vi","vn":"vn","vu":"vu","ws":"ws","xk":"xk","ye":"ye","yt":"yt","za":"za","zm":"zm","zw":"zw","united states":"us","united states of america":"us","usa":"us","u.s.":"us","u.s.a.":"us","united kingdom":"gb","uk":"gb","great britain":"gb","england":"gb","scotland":"gb","wales":"gb","south korea":"kr","korea":"kr","republic of korea":"kr","north korea":"kp","russia":"ru","russian federation":"ru","china":"cn","india":"in","japan":"jp","germany":"de","france":"fr","spain":"es","italy":"it","canada":"ca","mexico":"mx","brazil":"br","australia":"au","netherlands":"nl","holland":"nl","ireland":"ie","united arab emirates":"ae","uae":"ae","saudi arabia":"sa","south africa":"za","new zealand":"nz","czech republic":"cz","czechia":"cz","hong kong":"hk","taiwan":"tw","vietnam":"vn","viet nam":"vn","philippines":"ph","indonesia":"id","malaysia":"my","singapore":"sg","thailand":"th","turkey":"tr","turkiye":"tr","poland":"pl","sweden":"se","norway":"no","finland":"fi","denmark":"dk","switzerland":"ch","austria":"at","belgium":"be","portugal":"pt","greece":"gr","israel":"il","egypt":"eg","nigeria":"ng","kenya":"ke","argentina":"ar","chile":"cl","colombia":"co","peru":"pe","venezuela":"ve","ukraine":"ua","romania":"ro","hungary":"hu","bulgaria":"bg","croatia":"hr","serbia":"rs","slovakia":"sk","slovenia":"si","lithuania":"lt","latvia":"lv","estonia":"ee","iceland":"is","luxembourg":"lu","pakistan":"pk","bangladesh":"bd","sri lanka":"lk","nepal":"np","myanmar":"mm","burma":"mm","cambodia":"kh","laos":"la","mongolia":"mn","kazakhstan":"kz","uzbekistan":"uz","iran":"ir","iraq":"iq","jordan":"jo","lebanon":"lb","syria":"sy","kuwait":"kw","qatar":"qa","bahrain":"bh","oman":"om","yemen":"ye","morocco":"ma","algeria":"dz","tunisia":"tn","libya":"ly","sudan":"sd","ethiopia":"et","tanzania":"tz","uganda":"ug","ghana":"gh","ivory coast":"ci","cote d'ivoire":"ci","cameroon":"cm","angola":"ao","zimbabwe":"zw","zambia":"zm","mozambique":"mz","botswana":"bw","namibia":"na","senegal":"sn","dominican republic":"do","puerto rico":"pr","costa rica":"cr","panama":"pa","guatemala":"gt","honduras":"hn","el salvador":"sv","nicaragua":"ni","cuba":"cu","jamaica":"jm","bahamas":"bs","trinidad and tobago":"tt","uruguay":"uy","paraguay":"py","bolivia":"bo","ecuador":"ec","belarus":"by","moldova":"md","georgia":"ge","armenia":"am","azerbaijan":"az","bosnia and herzegovina":"ba","north macedonia":"mk","macedonia":"mk","montenegro":"me","albania":"al","kosovo":"xk","malta":"mt","cyprus":"cy","fiji":"fj"}};
+  // Georgia is both a US state and a country, and the shared lookup table
+  // keys it as the COUNTRY - so "Alpharetta, Georgia" (a US agent whose
+  // location carries no "US") resolved to the Caucasus. The country's own
+  // places come with one of its cities; anything else naming Georgia, with no
+  // other country in the string, is the state.
+  const TEP_GA_ATLANTA = [33.7490, -84.3880];
+  const TEP_GE_COUNTRY_CITIES = new Set(['tbilisi', 'batumi', 'kutaisi', 'rustavi', 'zugdidi', 'gori', 'poti', 'telavi', 'sukhumi', 'tskhinvali']);
 
   /** Map a lon/lat to a percentage position on the Web-Mercator basemap (clamped). */
   function tepLonLatToPct(lon, lat) {
@@ -22407,6 +23057,24 @@
     try { t = t.normalize('NFD').replace(new RegExp('[\\u0300-\\u036f]', 'g'), ''); } catch (_) { /* */ }
     return t.replace(/\./g, '').replace(/\s+/g, ' ');
   }
+  /** True when the comma-parts name Georgia and mean the US state. */
+  function tepGeorgiaIsUsState(parts) {
+    const toks = (parts || []).map(tepGeoToken).filter(Boolean);
+    const gi = toks.indexOf('georgia');
+    if (gi < 0) return false;
+    for (let i = 0; i < toks.length; i++) {
+      if (i === gi) continue;
+      const t = toks[i];
+      if (TEP_GE_COUNTRY_CITIES.has(t)) return false;
+      // Another country named outright decides it: "..., Georgia, US" is the
+      // state, "..., Georgia, GE" or "..., Georgia, Europe"-style strings are
+      // not. A token that is also a US state code ("ga") is not evidence.
+      const c = TEP_GEO.cc[t];
+      if (c === 'ge') return false;
+      if (c && c !== 'us' && !TEP_GEO.states[t]) return false;
+    }
+    return true;
+  }
   /** The centroid of the COUNTRY named in a "City, Region, Country" string —
    *  used as a coarse last-resort destination pin ("somewhere in this agent's
    *  country") when the real destination geolocates to nothing. Scans the
@@ -22414,6 +23082,15 @@
   function tepCountryCentroid(loc) {
     if (!loc) return null;
     const parts = String(loc).split(',').map((s) => s.trim()).filter(Boolean);
+    // "Alpharetta, Georgia" is the US state, not the Caucasus country - see
+    // tepGeorgiaIsUsState. Placed at Atlanta, the same point the rest of the
+    // panel uses for Georgia. CONFIRMED via user report (a trace's last-resort
+    // pin labelled "Georgia" sat in the Caucasus; it should be Atlanta, GA).
+    // Only when Georgia is the LAST part, where the scan below would read it as
+    // the country; "..., Georgia, US" already resolves to the US on its own.
+    if (parts.length && tepGeoToken(parts[parts.length - 1]) === 'georgia' && tepGeorgiaIsUsState(parts)) {
+      return { lat: TEP_GA_ATLANTA[0], lng: TEP_GA_ATLANTA[1], name: 'Georgia, US' };
+    }
     for (let i = parts.length - 1; i >= 0; i--) {
       const c = TEP_GEO.countries[tepGeoToken(parts[i])];
       if (c) return { lat: c[0], lng: c[1], name: parts[i] };
@@ -22443,9 +23120,22 @@
     //    for the bare state name or an explicit "…, US" (no city qualifier), so
     //    real country-Georgia cities are untouched. Extend the map if other
     //    state/country name collisions surface.
-    const US_STATE_PRINCIPAL_CITY = { georgia: [33.7490, -84.3880] /* → Atlanta */ };
-    if (US_STATE_PRINCIPAL_CITY[city] && (parts.length === 1 || (cc === 'us' && !mid) || cc === 'ge')) {
+    const US_STATE_PRINCIPAL_CITY = { georgia: TEP_GA_ATLANTA /* → Atlanta */ };
+    // (It used to also fire on cc === 'ge', which sent "Georgia, GE" - the
+    // country, by its own code - to Atlanta. A bare "Georgia" is the
+    // parts.length === 1 case already.)
+    if (US_STATE_PRINCIPAL_CITY[city] && (parts.length === 1 || (cc === 'us' && !mid))) {
       return hit(US_STATE_PRINCIPAL_CITY[city], 'city');
+    }
+    // 0b) "City, Georgia" with no country after it - a US agent's location
+    //     ("Alpharetta, Georgia"). The table reads the last part as the
+    //     country, so this landed on the Caucasus centroid in step 4. A known
+    //     US city keeps its own point; otherwise Atlanta at region precision.
+    //     The country's own cities ("Tbilisi, Georgia") are left alone.
+    //     CONFIRMED via user report.
+    if (last === 'georgia' && parts.length >= 2 && tepGeorgiaIsUsState(parts)) {
+      if (TEP_GEO.cities[city + '|us']) return hit(TEP_GEO.cities[city + '|us'], 'city');
+      return hit(TEP_GA_ATLANTA, 'region');
     }
     // 1) city + resolved country
     if (cc && city && TEP_GEO.cities[city + '|' + cc]) return hit(TEP_GEO.cities[city + '|' + cc], 'city');
@@ -23180,7 +23870,20 @@
   // Above this many concurrent trace lines the overlay switches to "lite" mode
   // (see .tep-trace-lite) — static dashes, no comets — so a big fan-out stops
   // pegging the GPU on per-frame stroke repaints. Tunable.
-  const TEP_TRACE_LITE_N = 20;
+  // 100: with no blur filters and no marching dashes left on the lines, the
+  // only per-frame cost is each path's comet (a head and its short tail), so
+  // animation now stays on until a fan-out passes 100 paths. Was 20, then 23.
+  // CONFIRMED via user request.
+  const TEP_TRACE_LITE_N = 100;
+  // Dots trailing each trace comet (TERoomApp style). Each is one more moving
+  // circle per line, so keep it short; lite mode hides the whole comet anyway.
+  const TEP_TRACE_COMET_TAIL = 3;
+  // How long a trace's hover-revealed latency node lingers after the cursor
+  // leaves the band - long enough to move from the band onto the node.
+  const TEP_TRACE_HOP_PEEK_HIDE_MS = 260;
+  // How long the cursor must rest on a trace band before that band's source
+  // card opens - enough to ignore a band merely crossed on the way somewhere.
+  const TEP_TRACE_BAND_CARD_DWELL_MS = 140;
   function tepCancelTraceHover() { if (tepTraceHoverTimer) { clearTimeout(tepTraceHoverTimer); tepTraceHoverTimer = null; } }
   // Set by renderDashboardAgentMap (fullscreen only) so code outside that
   // render's closure can close the map's hover card. { hide() } | null.
@@ -31519,6 +32222,11 @@
       // Walk the node sequence (hop i reaches the link's target): find the
       // biggest smoothed latency jump AND every hop that's dropping packets.
       let bnEntry = null, worstDelta = 0, maxLoss = 0;
+      // The single biggest jump on the path, final link into the destination
+      // included and with no significance bar - what hovering a trace points
+      // at when no bottleneck qualifies. CONFIRMED via user request (hovering a
+      // trace shows where its most latent connection is).
+      let peakEntry = null, peakDelta = 0;
       let prevCum = 0;
       const lossHops = [];
       // Free: this loop already visits every node to find the bottleneck.
@@ -31530,6 +32238,7 @@
         const link = links[hops[i].link];
         const nodeIndex = link && link.target != null ? link.target : null;
         const n = nodeIndex != null ? nodes[nodeIndex] : null;
+        if (n && delta > peakDelta) { peakDelta = delta; peakEntry = { n, cum, delta, fraction: (i + 1) / hops.length }; }
         if (!n || n.destination === true) continue;
         // Loss can live on the route-hop entry OR the node it reaches.
         // The EARLIEST Starlink hop is the one that matters: on a subscriber's
@@ -31569,6 +32278,10 @@
           before: bnEntry.beforeN ? mkHop(bnEntry.beforeN, bnEntry.beforeCum, bnEntry.beforeFraction, false, null) : null,
         }) : null,
         lossNodes: lossHops,
+        peak: peakEntry && peakDelta >= 1
+          ? Object.assign(mkHop(peakEntry.n, peakEntry.cum, peakEntry.fraction, true, null), {
+            deltaMs: Math.round(peakEntry.delta), atDest: peakEntry.n.destination === true })
+          : null,
         // null on every ordinary path, so nothing downstream draws anything.
         starlink: satHop,
       });
@@ -32846,6 +33559,7 @@
       }
       testDestFlowLines = [];
       tracePinFocus = null;   // flow objects just went stale — drop any pin
+      wrap.classList.remove('tep-agent-map-wrap--tracelite');
       if (!full) return;
       // One SVG layer PER checked trace rather than one shared layer: each stays
       // independently removable and can carry its own colour without reaching
@@ -32855,6 +33569,14 @@
         if (!t || t.lat == null) continue;
         try { buildOneTestDestFlow(t); } catch (e) { log('Trace flow render error: ' + (e && e.message), 'tep-log-err'); }
       }
+      // Lite mode is decided on the TOTAL across every checked trace. Each
+      // trace's own SVG only knew the running count when it was built, so the
+      // first trace's layer could stay animated while a later one went lite.
+      // The destination pins live in the overlay, so they read it off the
+      // wrapper.
+      const lite = testDestFlowLines.length > TEP_TRACE_LITE_N;
+      for (const sv of wrap.querySelectorAll('.tep-testdest-flowsvg')) sv.classList.toggle('tep-trace-lite', lite);
+      wrap.classList.toggle('tep-agent-map-wrap--tracelite', lite);
     }
     /** Flow lines for ONE trace - body unchanged from the single-trace version
      *  apart from taking its trace as an argument. */
@@ -32977,39 +33699,42 @@
         const xcRelief = tepCrossContinentReliefMs(g.lat, g.lng, myDest.lat, myDest.lng);
         const healthScore = tepNetworkTestScore(avgLat, avgLoss, xcRelief).score;
         const healthColor = tepColorFromScore(healthScore).fill;
-        // The GLOW must be the line's OWN health colour, not the old hardcoded
-        // blue drop-shadow (that mismatch is why it read as under-glowing / wrong-
-        // coloured). Pull the health rgb channels so the halo can be built in the
-        // same hue at a few alphas: a bright inner core + a wide soft halo =
-        // a clean neon look that reads clearly on the dark map.
-        const hrgb = (String(healthColor).match(/\d+/g) || ['66', '133', '244']).slice(0, 3).join(',');
-        const glowCore = `rgba(${hrgb},.95)`, glowMid = `rgba(${hrgb},.65)`, glowHalo = `rgba(${hrgb},.35)`;
+        // The underlay, the line and the comet's tail all take this one health
+        // colour, so a line reads as a single hue at a few strengths.
         // Line THICKNESS scales with how many of this test's agents (to THIS
         // destination) the single line stands in for — a fat line = a whole
         // office behind it, a thin one = a lone tester. Log-scaled, and it hits
-        // its MAX at the 50-agent mark (and never grows past it). Base 2.4px (the
-        // CSS default) at one agent, up to 9px at ≥50.
+        // its MAX at the 50-agent mark (and never grows past it). 1.6px at one
+        // agent - the TERoomApp core line - up to 4px at 50 or more. It was 2.4
+        // to 9px when each line wore a blurred halo; drawn the TERoomApp way (a
+        // thin dashed core over a wide faint underlay) a 9px core reads as a
+        // ribbon. CONFIRMED via user request (copy the TERoomApp trace style).
         const nAgents = members.length;
-        const TEP_TRACE_WIDTH_CAP_AGENTS = 50, TEP_TRACE_WIDTH_MAX = 9, TEP_TRACE_WIDTH_MIN = 2.4;
+        const TEP_TRACE_WIDTH_CAP_AGENTS = 50, TEP_TRACE_WIDTH_MAX = 4, TEP_TRACE_WIDTH_MIN = 1.6;
         const widthFrac = Math.min(1, Math.log2(Math.max(1, nAgents)) / Math.log2(TEP_TRACE_WIDTH_CAP_AGENTS));
         const strokeW = TEP_TRACE_WIDTH_MIN + (TEP_TRACE_WIDTH_MAX - TEP_TRACE_WIDTH_MIN) * widthFrac;
-        // Wide, soft underlay stroke — the bloom. Health-coloured, blurred in the
-        // same hue, and a touch brighter than before so the glow actually reads.
+        // Wide, faint underlay stroke - the bloom, drawn the TERoomApp way: a
+        // plain translucent stroke, no blur filter. It used to carry two stacked
+        // drop-shadows, and although it never moves, the marching dashes and
+        // comets above it made the browser re-rasterise it - blurs and all -
+        // every frame. A wide stroke at low opacity reads as the same glow for
+        // the cost of a line. CONFIRMED via user request (GPU lag; copy the
+        // TERoomApp trace style).
         const glow = document.createElementNS(SVGNS, 'path');
         glow.setAttribute('class', 'tep-livetest-flow-glow' + drawCls);
-        // With several traces up, the GLOW carries the trace's identity colour
-        // while the line itself keeps its aggregate-health colour. Recolouring
-        // the line would have thrown away the loss/latency read, which is the
-        // more valuable signal; the glow was a flat blue wash doing no work.
-        if (tepTraceMapList().length > 1 && d._traceColor) {
-          glow.style.stroke = d._traceColor;
-          glow.style.opacity = '.4';
-          glow.style.filter = 'drop-shadow(0 0 6px ' + d._traceColor + ')';
-        }
+        // The band IS the trace now - no dashed line on top of it, just this
+        // wide translucent stroke with the comet running inside. CONFIRMED via
+        // user request (drop the dashed line; keep the thicker transparent line
+        // with the data flow in it). It always carries the health colour, since
+        // it is the only place that reading shows; with several traces up, the
+        // destination pin carries each trace's identity colour instead.
+        // An ESTIMATED destination used to be told apart by the dashed line's
+        // dash-dot pattern; with no dashed line, it draws fainter.
         glow.style.stroke = healthColor;
-        glow.style.strokeWidth = (strokeW + 4.5).toFixed(2) + 'px';
-        glow.style.opacity = '0.32';
-        glow.style.filter = `drop-shadow(0 0 ${(strokeW + 3).toFixed(1)}px ${glowCore}) drop-shadow(0 0 ${(strokeW + 10).toFixed(1)}px ${glowHalo})`;
+        // A little thinner and brighter than first tried (2x+4 at 40%).
+        // CONFIRMED via user request.
+        glow.style.strokeWidth = (strokeW * 1.5 + 3).toFixed(2) + 'px';
+        glow.style.opacity = estimated ? '0.28' : '0.58';
         if (isNew) glow.setAttribute('pathLength', '100');
         flowSvg.appendChild(glow);
         const path = document.createElementNS(SVGNS, 'path');
@@ -33030,17 +33755,23 @@
         // it marches in sync with the shared 28px dash animation); a CONFIRMED
         // location keeps the CSS "5 9" marching dashes.
         if (estimated) path.style.strokeDasharray = '8 4 8 4 1 3';
+        // Hidden, not removed: the comet's animateMotion rides this path's
+        // geometry (mpath), and the focus/cull code addresses it. visibility,
+        // not opacity or display - its CSS draw-in animates opacity, which
+        // would override an inline opacity, and display:none is what the globe
+        // culling toggles. CONFIRMED via user request (no dashed line).
+        path.style.visibility = 'hidden';
+        path.style.animation = 'none';
         flowSvg.appendChild(path);
         // Packet timing models the WORST agent's accumulated latency + bottleneck.
         const bn = trace && trace.bottleneck ? trace.bottleneck : null;
-        const packet = document.createElementNS(SVGNS, 'circle');
+        // The comet, TERoomApp style: a bright white head with a short tail of
+        // shrinking, fading dots in the line's own colour - no blur filter. The
+        // group is what the rest of the map shows, hides and focuses (packetEl);
+        // each dot rides the same path a little behind the one before it.
+        const packet = document.createElementNS(SVGNS, 'g');
         packet.setAttribute('class', 'tep-livetest-packet' + drawCls);
-        packet.setAttribute('r', Math.max(3.6, strokeW * 0.85).toFixed(2));   // comet scales with the line
-        // White core, but the outer halo tinted to THIS line's health colour so
-        // the comet doesn't glow blue over a green/red line.
-        // ONE drop-shadow, as the CSS rule for the comet says: it moves every
-        // frame, so each stacked blur is re-run per frame per comet.
-        packet.style.filter = `drop-shadow(0 0 6px ${glowCore})`;
+        const headR = Math.max(2.6, strokeW * 0.95 + 1.1);   // comet scales with the line
         const motion = document.createElementNS(SVGNS, 'animateMotion');
         // Packet speed models ACCUMULATED latency: the comet's speed at any
         // point is inversely proportional to the RTT built up SO FAR along the
@@ -33097,7 +33828,24 @@
         mpath.setAttributeNS(XLINKNS, 'href', '#' + pathId);
         mpath.setAttribute('href', '#' + pathId);
         motion.appendChild(mpath);
-        packet.appendChild(motion);
+        // Tail first, so the head paints on top. Each tail dot is the head's
+        // motion started a fraction of the loop earlier (a negative begin),
+        // so it follows the same eased, latency-shaped track just behind.
+        const motionSec = parseFloat(motionDur) || 1.7;
+        for (let ti = TEP_TRACE_COMET_TAIL; ti >= 1; ti--) {
+          const dot = document.createElementNS(SVGNS, 'circle');
+          dot.setAttribute('r', Math.max(0.8, headR * (1 - ti * 0.17)).toFixed(2));
+          dot.style.fill = healthColor;
+          dot.style.fillOpacity = Math.max(0.12, 0.55 - ti * 0.11).toFixed(2);
+          const mo = motion.cloneNode(true);
+          mo.setAttribute('begin', (-ti * motionSec * 0.022).toFixed(3) + 's');
+          dot.appendChild(mo);
+          packet.appendChild(dot);
+        }
+        const head = document.createElementNS(SVGNS, 'circle');
+        head.setAttribute('r', headR.toFixed(2));
+        head.appendChild(motion);
+        packet.appendChild(head);
         flowSvg.appendChild(packet);
         // For THIS source agent's path: (1) the SINGLE biggest-latency-
         // contributor hop (amber diamond, "+Δms"), and (2) the path's TOTAL
@@ -33125,21 +33873,34 @@
         const agIdMap = d.agentIdByName instanceof Map ? d.agentIdByName : null;
         const agId = (agIdMap && agIdMap.get(nameU)) != null ? agIdMap.get(nameU) : wit.agentId;
         const nodeTestUrl = tepTestViewUrl(d.testId, d.roundId, agId, { endpoint: d.endpoint });
-        if (bn && !traceHasLoss && traceSlow) {
+        // Built for every clean path that has a meaningful jump. A path at or
+        // over TEP_TRACE_LABEL_MS shows it outright; a faster one keeps it
+        // hidden until the cursor is anywhere on that trace's band, so the
+        // most latent link can always be found without cluttering the board.
+        // CONFIRMED via user request.
+        // No qualifying bottleneck: hovering still points at the path's single
+        // biggest jump (trace.peak), which may be the last link into the
+        // destination.
+        let bottleEls = [];
+        const hopBn = bn || (trace && trace.peak) || null;
+        if (hopBn && !traceHasLoss) {
+          const bn = hopBn;
+          const hoverOnly = (traceSlow && bn === trace.bottleneck) ? '' : ' tep-testdest-hop--hoveronly';
           // The hop JUST BEFORE the latency jump — small, muted blue, no label.
           // Its details (it's the last low-latency node before the delay) surface
           // on hover; deliberately quiet so the amber bottleneck stays the focus.
           if (bn.before) {
             const preEl = document.createElement('div');
-            preEl.className = 'tep-agent-map-marker tep-testdest-hop tep-testdest-hop--before' + drawCls;
+            preEl.className = 'tep-agent-map-marker tep-testdest-hop tep-testdest-hop--before' + hoverOnly + drawCls;
             preEl.innerHTML = '<span class="tep-testdest-hop-dot"></span>';
             preEl._gcard = tepTestHopCardHtml(bn.before);
             preEl.setAttribute('aria-label', 'Hop before the latency — ' + (bn.before.location || bn.before.ip || ''));
             overlay.appendChild(preEl);
             hopEls.push({ el: preEl, hopFraction: bn.before.hopFraction });
+            bottleEls.push(preEl);
           }
           const hEl = document.createElement('div');
-          hEl.className = 'tep-agent-map-marker tep-testdest-hop tep-testdest-hop--bottle' + drawCls;
+          hEl.className = 'tep-agent-map-marker tep-testdest-hop tep-testdest-hop--bottle' + hoverOnly + drawCls;
           const lbl = '+' + bn.deltaMs + 'ms';
           hEl.innerHTML = '<span class="tep-testdest-hop-dot"></span><span class="tep-testdest-hop-lbl">' + esc(lbl) + '</span>';
           hEl._gcard = tepTestHopCardHtml(bn);
@@ -33153,6 +33914,7 @@
           hEl._traceRoundId = d.roundId;   // the round this trace was taken from (for the click-time message)
           overlay.appendChild(hEl);
           hopEls.push({ el: hEl, hopFraction: bn.hopFraction });
+          bottleEls.push(hEl);
         }
         // Loss nodes: every hop on this path that's dropping packets — red ring,
         // "N%" label — so you can SEE where loss happens along the trace. If the
@@ -33233,12 +33995,32 @@
           glow.addEventListener('mouseenter', () => peek(true));
           glow.addEventListener('mouseleave', () => peek(false));
         }
+        // Hovering anywhere on the band lights this trace's latency node and
+        // its "+N ms" (see bottleEls). The hide waits a beat, and entering the
+        // node itself cancels it - otherwise moving from the band onto the node
+        // (which sits in the overlay, above the band) would hide the very thing
+        // being reached for.
+        if (bottleEls.length) {
+          let hideT = 0;
+          const peekHop = (on) => { for (const el of bottleEls) el.classList.toggle('tep-testdest-hop--peek', on); };
+          const enter = () => { clearTimeout(hideT); peekHop(true); };
+          const leave = () => { clearTimeout(hideT); hideT = setTimeout(() => peekHop(false), TEP_TRACE_HOP_PEEK_HIDE_MS); };
+          glow.addEventListener('mouseenter', enter);
+          glow.addEventListener('mouseleave', leave);
+          for (const el of bottleEls) { el.addEventListener('mouseenter', enter); el.addEventListener('mouseleave', leave); }
+        }
         testDestFlowLines.push({ pathEl: path, glowEl: glow, packetEl: packet, hopEls, srcLabelEl, srcCloudEl,
           satEl, satBeamEl, satLblEl,
           srcFx: sp.xPct / 100, srcFy: sp.yPct / 100, destFx: dp.xPct / 100, destFy: dp.yPct / 100,
           // Globe view re-projects from these; the Mercator fractions above
           // cannot be un-flattened once computed.
           srcLon: g.lng, srcLat: g.lat, destLon: myDest.lng, destLat: myDest.lat });
+        // Hovering the band opens the SOURCE's own hover card - the same card
+        // its agent/cluster marker shows - right where the cursor met the
+        // band. CONFIRMED via user request.
+        const bandFl = testDestFlowLines[testDestFlowLines.length - 1];
+        glow.addEventListener('mouseenter', (ev) => tepShowTraceBandCard(ev, bandFl));
+        glow.addEventListener('mouseleave', (ev) => tepLeaveTraceBand(ev));
         }   // end per-destination line
       }     // end per-cluster group
       // PERF: many overlapping animated traces are what tax the GPU (each is a
@@ -33514,6 +34296,60 @@
         const tx = live.querySelector('.tt-tx');
         if (tx) tx.textContent = n === 1 ? '1 device · topology' : n + ' devices · topology';
       }).catch(() => { /* device layer is optional — never block the card */ });
+    }
+    // ── Trace band → source card ─────────────────────────────────────────
+    // A trace's band stands in for its source marker: hovering it opens that
+    // marker's card. The card is anchored at the point where the cursor met
+    // the band rather than at the source, which can be a continent away -
+    // showTip and positionTip only ever ask the marker for its cluster (or
+    // rich _gcard) and its bounding rect, so a small stand-in object carries
+    // both. CONFIRMED via user request.
+    function tepTraceBandSource(fl) {
+      if (fl.srcCloudEl) return fl.srcCloudEl;
+      let best = null, bestD = 0.008;
+      for (const m of markerEls) {
+        if (!m._cluster || m._fx == null || m._fy == null) continue;
+        const dd = Math.max(Math.abs(m._fx - fl.srcFx), Math.abs(m._fy - fl.srcFy));
+        if (dd < bestD) { bestD = dd; best = m; }
+      }
+      return best;
+    }
+    // Bands are long and cross each other, so the cursor passes over many on
+    // its way anywhere. The card (and the isolation with it) only follows a
+    // band the cursor actually rests on: a short dwell for a first open, the
+    // markers' own linger when another card is already up.
+    let tepBandCardTimer = 0;
+    function tepShowTraceBandCard(ev, fl) {
+      clearTimeout(tepBandCardTimer);
+      const open = tip.style.display !== 'none';
+      const x = ev.clientX, y = ev.clientY;
+      tepBandCardTimer = setTimeout(() => tepOpenTraceBandCard(fl, x, y),
+        open ? TEP_HOVER_SWITCH_DELAY_MS : TEP_TRACE_BAND_CARD_DWELL_MS);
+    }
+    function tepOpenTraceBandCard(fl, x, y) {
+      const src = fl && tepTraceBandSource(fl);
+      if (!src) return;
+      mouseOverWrap = true;
+      // And isolate it, exactly as hovering the source marker does: every
+      // other trace dims, this source's own path(s) stay lit. CONFIRMED via
+      // user request (same behaviour, only showing that path).
+      tepApplyTraceFocus(tepTraceFlowsForMarker(src) || new Set([fl]));
+      // Already showing this source's card (from this band or another of the
+      // same source's bands) - keep it where it is.
+      if (currentTipMarker && currentTipMarker._bandSrc === src && tip.style.display !== 'none') { cancelHide(); return; }
+      showTip({
+        _cluster: src._cluster || null, _gcard: src._gcard || null, _bandSrc: src, isConnected: true,
+        getBoundingClientRect: () => ({ left: x - 4, right: x + 4, top: y - 4, bottom: y + 4, width: 8, height: 8, x: x - 4, y: y - 4 }),
+      });
+    }
+    function tepLeaveTraceBand(ev) {
+      clearTimeout(tepBandCardTimer);
+      const to = ev.relatedTarget;
+      // Moving onto the card (or a marker) is handled by the wrap's own
+      // mouseover; anything else starts the usual delayed hide.
+      if (to && to.closest && (to.closest('.tep-agent-map-tip') || to.closest('.tep-agent-map-marker'))) return;
+      tepClearTraceFocus();
+      if (currentTipMarker && currentTipMarker._bandSrc) { mouseOverWrap = false; scheduleHide(); }
     }
     function showTip(marker) {
       // A hover trace owns the map right now — don't pop a card over it.
