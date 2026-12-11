@@ -47,7 +47,7 @@
       return;
     }
   }
-  const TEP_VERSION = '4.44';
+  const TEP_VERSION = '4.45';
   // If a panel from this exact build is already injected, toggle its visibility.
   // If a panel from an older build is still on the page (user re-installed the
   // bookmarklet without refreshing the tab), tear it down so the new code can
@@ -3423,6 +3423,13 @@
     .tep-dashmap-watpop .wp-loc { flex: 0 0 34px; display: grid; place-items: center; border-radius: 8px; cursor: pointer;
       color: var(--tep-slate-400); background: transparent; border: 1px solid transparent; }
     .tep-dashmap-watpop .wp-loc:hover, .tep-dashmap-watpop .wp-loc:focus-visible { color: var(--tep-slate-100); background: rgba(148,163,184,.14); border-color: var(--tep-slate-600); outline: none; }
+    /* The row's side column: the map pin on top, and under it a straight link to
+       ThousandEyes' Wireless view filtered to this AP. CONFIRMED via user request. */
+    .tep-dashmap-watpop .wp-side { flex: 0 0 34px; display: flex; flex-direction: column; gap: 2px; }
+    .tep-dashmap-watpop .wp-side .wp-loc { flex: 1 1 0; }
+    .tep-dashmap-watpop .wp-te { flex: 1 1 0; display: grid; place-items: center; border-radius: 8px; cursor: pointer; text-decoration: none;
+      color: var(--tep-slate-400); background: transparent; border: 1px solid transparent; }
+    .tep-dashmap-watpop .wp-te:hover, .tep-dashmap-watpop .wp-te:focus-visible { color: #bbf7d0; background: rgba(34,197,94,.13); border-color: rgba(34,197,94,.45); outline: none; }
     /* SSID sections. The header names the network; its testing APs follow. */
     .tep-dashmap-watpop .wp-sec { display: flex; flex-direction: column; gap: 2px; }
     .tep-dashmap-watpop .wp-sec + .wp-sec { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--tep-slate-800); }
@@ -14566,7 +14573,9 @@
      avoid. Set high enough that a fully correlated incident (several rounds of
      hop-by-hop traces across several agents, plus every strip) lands well
      inside it; any truncation is still reported rather than silent. */
-  const TEP_BRAIN_MAX_BYTES = 100000;
+  /* Raised from 100000 for the account-wide sweep (section 6), which sits at
+     the end and was the first thing a full brief would have cut. */
+  const TEP_BRAIN_MAX_BYTES = 150000;
 
   /** The brain button for a card's action row. Active test only, same rule as
    *  playback, and shared by the enterprise and endpoint lists so the two
@@ -14767,6 +14776,116 @@
     });
   }
 
+  /* AGENT-TO-AGENT TESTS KEEP THEIR NUMBERS ELSEWHERE.
+     A OneWayNetwork test has no net/loss or net/latency series at all — those
+     timelines answer 200 with every value null — because its loss is measured
+     ONE WAY and lives under one-way-net/*, split by direction. A brief built
+     from net/loss printed 49 blank rounds as "0 of 49 not clean", and the
+     reader called a morning of recurring 100%-loss rounds "a quick two-minute
+     drop". Confirmed live 2026-12-09: one-way-net/loss with direction=TO_TARGET
+     returns the per-round series the TE chart draws. One-way LATENCY comes back
+     almost entirely null (it needs clock sync), so it is asked for but expected
+     to be absent. */
+  const TEP_BRAIN_DIRECTIONS = new Set(['TO_TARGET', 'FROM_TARGET']);
+  function tepBrainPageDirection() {
+    try {
+      const d = String(new URLSearchParams(window.location.search || '').get('direction') || '').toUpperCase();
+      return TEP_BRAIN_DIRECTIONS.has(d) ? d : 'TO_TARGET';
+    } catch (_) { return 'TO_TARGET'; }
+  }
+  function tepBrainTimelineSpecs(typeKey, direction) {
+    if (String(typeKey) === 'OneWayNetwork') {
+      const dir = TEP_BRAIN_DIRECTIONS.has(direction) ? direction : 'TO_TARGET';
+      const way = dir === 'FROM_TARGET' ? 'target to agent' : 'agent to target';
+      return {
+        avail: [],
+        loss: { layer: 'one-way-net', metric: 'loss', metricId: 'oneWayNetLoss', direction: dir, label: 'packet loss % (one way, ' + way + ')' },
+        lat: { layer: 'one-way-net', metric: 'latency', metricId: 'oneWayNetLatency', direction: dir, label: 'one-way latency ms' },
+        direction: dir,
+      };
+    }
+    return { avail: TEP_BRAIN_AVAIL_TIMELINES, loss: TEP_BRAIN_LOSS_TIMELINE, lat: TEP_BRAIN_LAT_TIMELINE, direction: null };
+  }
+
+  /* THE CHART WINDOW THE USER IS LOOKING AT.
+     timelineWindow is the span the TE chart is zoomed to. It is deliberately
+     NOT used to size the metric reads (that averaged one failure into hours of
+     clean rounds — see tepPageTimeSelection), but it IS the user's question
+     about shape: they zoomed to that span because of what it shows. A brief
+     that only looked ±24 rounds around the pinned round told the reader about
+     one spike while the chart above it showed fifteen. Read on live pages too,
+     where tepPageTimeSelection returns null. */
+  const TEP_BRAIN_CHART_MAX_SEC = 7 * 86400;  // beyond a week, a list of episodes stops being readable
+  function tepPageChartWindow() {
+    try {
+      const tw = String(new URLSearchParams(window.location.search || '').get('timelineWindow') || '');
+      const p = tw.split(',').map((x) => Number(x));
+      if (p.length !== 2 || !p.every((x) => Number.isFinite(x) && x > 1e8 && x < 1e11) || p[1] <= p[0]) return null;
+      const from = Math.max(p[0], p[1] - TEP_BRAIN_CHART_MAX_SEC);
+      return { from, to: p[1], clipped: from > p[0] };
+    } catch (_) { return null; }
+  }
+
+  const TEP_BRAIN_CHART_AGENTS = 8;        // agents given their own episode list over the chart window
+  const TEP_BRAIN_CHART_LOSS_SPIKE = 5;    // % loss that counts as a bad round here. One lost probe in a
+                                           // network round reads ~2%, which is noise, not an episode.
+  const TEP_BRAIN_CHART_MAX_LISTED = 24;   // episodes listed by time per agent before summarising
+  /** Episodes (runs of bad rounds) inside the chart window for one timeline. */
+  function tepBrainChartEpisodes(tl, win, isAvail) {
+    if (!tl || !tl.hasData || tl.startRound == null || !(tl.step > 0) || !win) return null;
+    const i0 = Math.max(0, Math.ceil((win.from - tl.startRound) / tl.step));
+    const i1 = Math.min(tl.values.length - 1, Math.floor((win.to - tl.startRound) / tl.step));
+    if (i1 < i0) return null;
+    const isBad = (v) => v != null && (isAvail ? v < 100 : v >= TEP_BRAIN_CHART_LOSS_SPIKE);
+    let n = 0; let nb = 0; let nMinor = 0; let worst = null;
+    let firstV = null; let lastV = null;
+    const eps = [];
+    const badTimes = [];
+    let cur = null;
+    for (let i = i0; i <= i1; i++) {
+      const v = tl.values[i];
+      if (v == null) continue;          // no data neither extends nor ends an episode
+      n++;
+      if (firstV === null) firstV = v;
+      lastV = v;
+      const t = tl.startRound + i * tl.step;
+      if (isBad(v)) {
+        nb++;
+        badTimes.push(t);
+        worst = worst == null ? v : (isAvail ? Math.min(worst, v) : Math.max(worst, v));
+        if (cur) { cur.rounds++; cur.end = t; cur.peak = isAvail ? Math.min(cur.peak, v) : Math.max(cur.peak, v); }
+        else { cur = { t, end: t, rounds: 1, peak: v }; eps.push(cur); }
+      } else {
+        if (!isAvail && v > 0) nMinor++;
+        cur = null;
+      }
+    }
+    const gaps = [];
+    for (let k = 1; k < eps.length; k++) gaps.push(Math.round((eps[k].t - eps[k - 1].t) / 60));
+    const sg = gaps.slice().sort((a, b) => a - b);
+    return {
+      n, nb, nMinor, worst, eps, badTimes, step: tl.step,
+      headBad: isBad(firstV), tailBad: isBad(lastV),
+      gapMed: sg.length ? sg[Math.floor(sg.length / 2)] : null,
+      gapMin: sg.length ? sg[0] : null,
+      gapMax: sg.length ? sg[sg.length - 1] : null,
+    };
+  }
+  function tepBrainChartVerdict(ep) {
+    if (!ep || !ep.n) return 'no data in the window';
+    if (!ep.nb) return 'CLEAN through the whole window';
+    if (ep.nb / ep.n > 0.5) return 'SUSTAINED: bad in ' + ep.nb + ' of ' + ep.n + ' rounds';
+    if (ep.eps.length === 1) {
+      return ep.eps[0].rounds === 1 ? 'ISOLATED: one bad round in the whole window'
+        : 'ONE EPISODE of ' + ep.eps[0].rounds + ' consecutive rounds';
+    }
+    if (ep.eps.length === 2) return 'TWO separate episodes, ' + ep.gapMed + ' min apart';
+    const regular = ep.gapMed > 0 && (ep.gapMax - ep.gapMin) <= ep.gapMed;
+    return 'RECURRING: ' + ep.eps.length + ' separate episodes, typically ~' + ep.gapMed
+      + ' min apart (range ' + ep.gapMin + '-' + ep.gapMax + ' min)'
+      + (regular ? ' - fairly regular, which points at something scheduled or cyclic' : ' - irregular spacing');
+  }
+
   async function tepBrainTimeline(testId, agentId, spec, binSec) {
     const enc = encodeURIComponent;
     const path = `/ajax/agent/view/timeline/${spec.layer}/${spec.metric}`;
@@ -14774,6 +14893,7 @@
     const bin = Number(binSec) > 0 ? Math.round(Number(binSec)) : 300;
     const url = `${path}?testId=${enc(String(testId))}&binSize=${enc(String(bin))}`
       + `&metricId=${enc(spec.metricId)}`
+      + (spec.direction ? `&direction=${enc(spec.direction)}` : '')
       + (agentId != null && agentId !== '' ? `&agentId=${enc(String(agentId))}` : '');
     let data = null;
     try {
@@ -14788,7 +14908,10 @@
     const first = chunks.length ? chunks[0] : null;
     const startRound = first && first.startRoundId != null ? Number(first.startRoundId) : null;
     const step = first && first.intervalLength != null ? Number(first.intervalLength) : bin;
-    return { values, startRound, step, label: spec.label };
+    // A 200 full of nulls is NOT a clean series — it is the wrong series for
+    // this test type. Callers check hasData before treating it as evidence.
+    const hasData = values.some((v) => v != null);
+    return { values, startRound, step, label: spec.label, hasData };
   }
 
   /** The literal failure string for a round, across the test's layers. */
@@ -14828,6 +14951,7 @@
    *  its neighbour IS the DNS signature, and it is far cheaper than hops. */
   const TEP_BRAIN_MAX_HOPS = 40;        // per trace, before truncating
   const TEP_BRAIN_MAX_TRACE_AGENTS = 6; // agents' traces emitted per round
+  const TEP_BRAIN_TRACE_ROUTES_PER_AGENT = 2; // an agent can have several routes (one per target IP)
 
   /** FULL hop-by-hop path for one round.
    *
@@ -14842,12 +14966,17 @@
    *  resolution failed has no destination IP, so there is nothing to trace to,
    *  and the contrast with a neighbouring round that DID trace is positive
    *  evidence of a DNS failure. */
-  async function tepBrainPathProbe(testId, roundId, binSize) {
+  async function tepBrainPathProbe(testId, roundId, binSize, direction, prefer) {
     if (testId == null || roundId == null) return null;
     const enc = encodeURIComponent;
     const bin = Number(binSize) > 0 ? Math.round(Number(binSize)) : 300;
+    // Agent-to-agent tests need the direction: without it the graph comes back
+    // with one stub node per agent and empty routes, which the brief reported
+    // as "NO PATH RECORDED" while the TE page beside it drew six hops.
+    // CONFIRMED live 2026-12-09 (6 nodes without, 84 with direction=TO_TARGET).
     const url = `/ajax/topology/path-vis/graph/multi?testIds=${enc(String(testId))}`
-      + `&startBin=${enc(String(Math.floor(roundId)))}&binSize=${enc(String(bin))}&serverIds=`;
+      + `&startBin=${enc(String(Math.floor(roundId)))}&binSize=${enc(String(bin))}`
+      + (direction ? `&direction=${enc(String(direction))}` : '') + '&serverIds=';
     let data = null;
     try {
       const aid = teInitData && teInitData._currentAid != null ? String(teInitData._currentAid) : '';
@@ -14891,15 +15020,33 @@
       const lastHop = hops[hops.length - 1];
       traces.push({
         agentId,
-        agentName: src && src.name ? src.name : '',
+        // Path-vis nodes carry the agent's name in .agent (seen live); .name is
+        // kept first in case another response shape uses it.
+        agentName: src ? String(src.name || src.agent || '') : '',
         dest: lastHop.ip || '',
         totalMs: lastHop.ms,
         truncated: route.route.length > hops.length,
         hops,
       });
-      if (traces.length >= TEP_BRAIN_MAX_TRACE_AGENTS) break;
     }
-    return { nodes: nodes.length, routes: routes.length, traces, hops: traces.length ? traces[0].hops.length : 0 };
+    /* Keep the agents that MATTER. The cap used to take the first six routes
+       in response order — three routes each for the two healthy agents — so
+       the agent with the outages never appeared. Preferred agents (flagged /
+       bad in the chart window) go first, and each agent is held to
+       TEP_BRAIN_TRACE_ROUTES_PER_AGENT routes so one agent cannot fill the list. */
+    const rank = (aid) => { const i = prefer ? prefer.indexOf(String(aid)) : -1; return i < 0 ? 1e6 : i; };
+    const perAgent = new Map();
+    const kept = traces
+      .map((t, i) => ({ t, i }))
+      .sort((a, b) => (rank(a.t.agentId) - rank(b.t.agentId)) || (a.i - b.i))
+      .map((x) => x.t)
+      .filter((t) => {
+        const n = (perAgent.get(t.agentId) || 0) + 1;
+        perAgent.set(t.agentId, n);
+        return n <= TEP_BRAIN_TRACE_ROUTES_PER_AGENT;
+      })
+      .slice(0, TEP_BRAIN_MAX_TRACE_AGENTS);
+    return { nodes: nodes.length, routes: routes.length, traces: kept, hops: kept.length ? kept[0].hops.length : 0 };
   }
 
   /** Nearest Data Window preset to a requested span (the NAS widget only
@@ -15041,6 +15188,354 @@
     if (t && t.name) return t.name;
     const n = testNames && testNames[String(testId)];
     return n || ('test ' + testId);
+  }
+
+  /* EVERYTHING ELSE IN THE WINDOW — the account-wide sweep both briefs end with.
+   *
+   *  CONFIRMED via user request (2026-12-09): the brain should look at "every
+   *  test, enterprise, and endpoint around the times chosen, as well as SNMP,
+   *  basically every bit of data from that time frame that could give clues".
+   *  The subject-centred sections only reach tests that share an agent or a
+   *  host with the subject; a common cause (a floor switch dropping packets, a
+   *  site uplink, a provider) shows up across UNRELATED tests, and only an
+   *  account-wide look at the same minutes can see it.
+   *
+   *  Sources, every one read AS OF the window (all confirmed live 2026-12-09
+   *  against a round three weeks old):
+   *   - enterprise tests: the NAS loss/latency/availability matrices (every
+   *     test x agent in the account, one request per metric, already cached)
+   *   - endpoint tests: the per-test data-stream breakdowns
+   *   - SNMP devices: /ajax/device-layer/round-data/{round}/topology for the
+   *     focus round, the bad rounds and one clean round, so a device that only
+   *     misbehaves when the test fails stands out against its own baseline
+   *   - alerts that fired in the window: alerts/_search with a timeRange
+   *  Each source fails soft and the section says what it could not read. */
+  const TEP_SWEEP_LOSS = 1;            // % mean loss over the window worth listing (a mean hides spikes, so low)
+  const TEP_SWEEP_LAT_MS = 250;        // ms mean latency worth listing
+  const TEP_SWEEP_EP_AVAIL = 99;       // endpoint HTTP availability below this is listed
+  const TEP_SWEEP_MAX_TESTS = 25;      // enterprise / endpoint tests listed, worst first
+  const TEP_SWEEP_MAX_DEVICES = 20;    // SNMP devices listed
+  const TEP_SWEEP_MAX_ALERTS = 30;     // alerts listed
+  const TEP_SWEEP_SNMP_ROUNDS = 4;     // device-layer rounds read (focus + bad + one clean)
+  const TEP_SWEEP_CLEAN_GAP_S = 15 * 60; // a "clean" device round sits this far from every bad round
+  const TEP_SWEEP_DISC_FLAG = 1;       // discard / error rate (as TE reports it) worth calling out
+  const TEP_SWEEP_AVAIL_METRICS = ['NAS-WEB_AVAILABILITY', 'NAS-DNS_SERVER_AVAILABILITY', 'NAS-DNS_TRACE_AVAILABILITY'];
+
+  async function tepBrainSweepDeviceRound(roundSec) {
+    const aid = teInitData && teInitData._currentAid != null ? String(teInitData._currentAid) : '';
+    const path = '/ajax/device-layer/round-data/' + roundSec + '/topology?$$state=' + encodeURIComponent('{"status":0}');
+    const r = await ajax(path, {
+      method: 'POST',
+      headers: aid ? { 'x-thousandeyes-aid': aid } : {},
+      body: JSON.stringify({ savedEventId: null, interfacesPageRequest: null }),
+    });
+    if (!r || !r.ok) return { ok: false, status: r ? r.status : 0, nodes: [] };
+    const j = await r.json().catch(() => null);
+    const nodes = j && Array.isArray(j.nodes) ? j.nodes : [];
+    return { ok: true, nodes: nodes.filter((n) => n && n.deviceMetrics && n.dmDeviceId !== -1) };
+  }
+
+  async function tepBrainSweepAlerts(fromMs, toMs) {
+    const r = await ajax(TEP_ALERTS_SEARCH_PATH + '?rowsPerPage=100', {
+      method: 'POST',
+      body: JSON.stringify({ any: [], sort: [{ start: 'DESC' }], timeRange: { from: fromMs, to: toMs }, rowsPerPage: 100 }),
+    });
+    if (!r || !r.ok) return null;
+    const j = await r.json().catch(() => null);
+    const rows = j && j._embedded && Array.isArray(j._embedded.alerts) ? j._embedded.alerts : null;
+    return rows ? { rows, total: Number(j.total) || rows.length } : null;
+  }
+
+  /** opt: { fromSec, toSec, focusSec, badRounds:[sec], cleanRound:sec|null,
+   *         subjectTestId, siteAgents:[{id,name}] (agents in trouble, for
+   *         same-site device matching), entMx:{loss,lat,avail}|null } */
+  async function tepBrainWindowSweep(opt) {
+    const L = [];
+    const notes = [];
+    const fromSec = opt.fromSec;
+    const toSec = opt.toSec;
+    const fmt = (t) => new Date(t * 1000).toISOString().replace('T', ' ').slice(0, 16) + 'Z';
+    const hhmm = (t) => new Date(t * 1000).toISOString().slice(11, 16) + 'Z';
+    const nowMs = Date.now();
+    const anchorMs = Math.min(nowMs, toSec * 1000 + TEP_BRAIN_ROUND_PAD_MS);
+    const winIdx = tepBrainWindowIdx(toSec - fromSec);
+
+    // Start every windowed read inside one synchronous block (see
+    // tepBuildTriageBundle: the fetchers resolve the window before awaiting).
+    const prevAt = dashMetricsAtMs;
+    const prevIdx = dashMetricsWindowIdx;
+    let entP = null;
+    let epP = null;
+    try {
+      dashMetricsAtMs = anchorMs >= nowMs - TEP_BRAIN_LIVE_SLACK_MS ? null : anchorMs;
+      dashMetricsWindowIdx = winIdx;
+      entP = opt.entMx ? Promise.resolve(opt.entMx) : Promise.all([
+        tepBrainMatrix(TEP_BRAIN_LOSS_METRICS), tepBrainMatrix(TEP_BRAIN_LAT_METRICS), tepBrainMatrix(TEP_SWEEP_AVAIL_METRICS),
+      ]).then(([loss, lat, avail]) => ({ loss, lat, avail }));
+      epP = Promise.all([
+        tepFetchEndpointHttpTestBreakdown(true).catch(() => null),
+        tepFetchEndpointNetLossByTest(true).catch(() => null),
+        tepFetchEndpointNetLatencyByTest(true).catch(() => null),
+      ]);
+    } finally {
+      dashMetricsAtMs = prevAt;
+      dashMetricsWindowIdx = prevIdx;
+    }
+
+    // SNMP rounds: device-layer rounds are 5-minute aligned.
+    const r5 = (t) => Math.floor(t / 300) * 300;
+    const snmpRounds = [];
+    const addRound = (t, why) => {
+      if (t == null || !Number.isFinite(t)) return;
+      const r = r5(t);
+      if (snmpRounds.some((x) => x.r === r) || snmpRounds.length >= TEP_SWEEP_SNMP_ROUNDS) return;
+      snmpRounds.push({ r, why });
+    };
+    addRound(opt.focusSec != null ? opt.focusSec : toSec, opt.focusSec != null ? 'focus round' : 'end of window');
+    for (const t of (opt.badRounds || [])) { if (snmpRounds.length >= TEP_SWEEP_SNMP_ROUNDS - 1) break; addRound(t, 'bad round'); }
+    /* The clean baseline must be a device round with NO bad test round near
+       it — the trace baseline is often one test round from a failure, which
+       lands in the same 5-minute device round and teaches nothing. Walk out
+       from the focus in 5-minute steps for the nearest round at least
+       TEP_SWEEP_CLEAN_GAP_S from every known bad round. */
+    {
+      const bads = (opt.badRounds || []).concat(opt.focusSec != null ? [opt.focusSec] : []);
+      const centre = r5(opt.focusSec != null ? opt.focusSec : toSec);
+      let clean = null;
+      for (let k = 1; k <= 288 && clean == null; k++) {
+        for (const r of [centre - k * 300, centre + k * 300]) {
+          if (r < fromSec || r > toSec) continue;
+          if (bads.every((b) => Math.abs((r + 150) - b) >= TEP_SWEEP_CLEAN_GAP_S)) { clean = r; break; }
+        }
+      }
+      if (clean == null && opt.cleanRound != null) clean = opt.cleanRound;
+      if (clean != null) {
+        if (snmpRounds.length >= TEP_SWEEP_SNMP_ROUNDS) snmpRounds.pop();
+        addRound(clean, 'clean baseline');
+      }
+    }
+    const snmpP = Promise.all(snmpRounds.map((x) => tepBrainSweepDeviceRound(x.r).catch(() => ({ ok: false, nodes: [] }))));
+    const alertP = tepBrainSweepAlerts(fromSec * 1000, Math.min(nowMs, toSec * 1000)).catch(() => null);
+
+    const [ent, ep, snmp, alerts] = await Promise.all([entP.catch(() => null), epP.catch(() => null), snmpP, alertP]);
+    const winLabel = DASH_METRICS_WINDOWS[winIdx] ? DASH_METRICS_WINDOWS[winIdx].label : '?';
+
+    L.push('### 6 · EVERYTHING ELSE IN THIS WINDOW   (account-wide sweep: look for a COMMON CAUSE)');
+    L.push('  Window ' + fmt(fromSec) + ' to ' + fmt(toSec) + '. Means below are over the nearest preset ('
+      + winLabel + ' ending ' + fmt(Math.floor(anchorMs / 1000)) + '), so they understate short spikes;');
+    L.push('  treat them as a list of WHERE ELSE to look, not as severities. Unrelated tests, devices or');
+    L.push('  alerts going bad in the same minutes are the strongest sign of a shared cause.');
+    L.push('');
+
+    // ---- 6a enterprise tests, account-wide
+    L.push('  6a · Enterprise tests with trouble in the window');
+    if (!ent || (!ent.loss && !ent.lat && !ent.avail)) {
+      L.push('     (could not read the enterprise test matrices)');
+      notes.push('enterprise sweep');
+    } else {
+      const perTest = new Map();
+      const agentHits = new Map();
+      const names = Object.assign({}, (ent.loss || {}).testNames, (ent.lat || {}).testNames, (ent.avail || {}).testNames);
+      const anames = Object.assign({}, (ent.loss || {}).agentNames, (ent.lat || {}).agentNames, (ent.avail || {}).agentNames);
+      const scan = (mx, kind, bad) => {
+        if (!mx) return;
+        for (const [tid, byAgent] of mx.byTest) {
+          for (const [aid, v] of byAgent) {
+            if (!bad(v)) continue;
+            if (!perTest.has(tid)) perTest.set(tid, { tid, agents: new Set(), total: byAgent.size, worst: {} });
+            const t = perTest.get(tid);
+            t.agents.add(aid);
+            t.total = Math.max(t.total, byAgent.size);
+            const w = t.worst[kind];
+            if (!w || (kind === 'avail' ? v < w.v : v > w.v)) t.worst[kind] = { v, aid };
+            if (!agentHits.has(aid)) agentHits.set(aid, new Set());
+            agentHits.get(aid).add(tid);
+          }
+        }
+      };
+      scan(ent.loss, 'loss', (v) => v >= TEP_SWEEP_LOSS);
+      scan(ent.lat, 'lat', (v) => v >= TEP_SWEEP_LAT_MS);
+      scan(ent.avail, 'avail', (v) => v < 100);
+      const list = [...perTest.values()]
+        .sort((a, b) => (b.agents.size / b.total) - (a.agents.size / a.total) || b.agents.size - a.agents.size);
+      const totalTests = new Set([...(ent.loss ? ent.loss.byTest.keys() : []), ...(ent.lat ? ent.lat.byTest.keys() : [])]).size;
+      if (!list.length) {
+        L.push('     none - all ' + totalTests + ' enterprise test(s) reporting were under the thresholds');
+      } else {
+        L.push('     ' + list.length + ' of ' + totalTests + ' test(s) had at least one agent over loss ' + TEP_SWEEP_LOSS
+          + '% / latency ' + TEP_SWEEP_LAT_MS + 'ms / availability < 100%:');
+        for (const t of list.slice(0, TEP_SWEEP_MAX_TESTS)) {
+          const w = [];
+          if (t.worst.avail) w.push('avail ' + (Math.round(t.worst.avail.v * 10) / 10) + '% (' + (anames[t.worst.avail.aid] || t.worst.avail.aid) + ')');
+          if (t.worst.loss) w.push('loss ' + (Math.round(t.worst.loss.v * 10) / 10) + '% (' + (anames[t.worst.loss.aid] || t.worst.loss.aid) + ')');
+          if (t.worst.lat) w.push('lat ' + Math.round(t.worst.lat.v) + 'ms (' + (anames[t.worst.lat.aid] || t.worst.lat.aid) + ')');
+          // Down for the WHOLE window on every agent: a standing fault (or a
+          // broken test), almost never the incident being asked about.
+          const allDown = t.worst.avail && t.worst.avail.v === 0 && t.agents.size === t.total
+            && ent.avail && [...(ent.avail.byTest.get(t.tid) || new Map()).values()].every((v) => v === 0);
+          L.push('     ' + (String(t.tid) === String(opt.subjectTestId) ? '>> ' : '   ')
+            + tepBrainTestName(t.tid, null, names) + ' - ' + t.agents.size + ' of ' + t.total + ' agent(s); worst ' + w.join(', ')
+            + (allDown ? '  [failing the WHOLE window - standing fault, likely background]' : ''));
+        }
+        if (list.length > TEP_SWEEP_MAX_TESTS) L.push('        ... +' + (list.length - TEP_SWEEP_MAX_TESTS) + ' more');
+        const multi = [...agentHits.entries()].filter(([, ts]) => ts.size >= 2).sort((a, b) => b[1].size - a[1].size);
+        if (multi.length) {
+          L.push('     Agents in trouble on 2+ tests (points at the AGENT\'S SITE, not any one target):');
+          for (const [aid, ts] of multi.slice(0, 12)) L.push('        ' + (anames[aid] || aid) + ' - ' + ts.size + ' tests');
+        }
+      }
+    }
+    L.push('');
+
+    // ---- 6b endpoint tests
+    L.push('  6b · Endpoint tests with trouble in the window');
+    const [epHttp, epLoss, epLat] = Array.isArray(ep) ? ep : [null, null, null];
+    if (!epHttp && !epLoss && !epLat) {
+      L.push('     (no endpoint data - no endpoint agents in this account group, or it could not be read)');
+    } else {
+      const mean = (vals) => (vals && vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null);
+      const rowsEp = new Map();
+      const add = (src, kind) => {
+        if (!src || !src.byTest) return;
+        for (const [tid, t] of src.byTest) {
+          if (!rowsEp.has(tid)) rowsEp.set(tid, { tid, name: t.name || ('endpoint test ' + tid), agents: 0 });
+          const r = rowsEp.get(tid);
+          r.agents = Math.max(r.agents, t.agentIds ? t.agentIds.size : 0);
+          r[kind] = mean(t.vals);
+          if (kind === 'loss') r.lossAgents = t.vals.filter((v) => v >= TEP_BRAIN_LOSS_FLAG * 5).length;
+          if (kind === 'avail') r.availAgents = t.vals.filter((v) => v < 100).length;
+        }
+      };
+      add(epHttp, 'avail'); add(epLoss, 'loss'); add(epLat, 'lat');
+      const bad = [...rowsEp.values()].filter((r) => (r.avail != null && r.avail < TEP_SWEEP_EP_AVAIL)
+        || (r.loss != null && r.loss >= TEP_SWEEP_LOSS) || (r.lat != null && r.lat >= TEP_SWEEP_LAT_MS))
+        .sort((a, b) => ((a.avail == null ? 101 : a.avail) - (b.avail == null ? 101 : b.avail)) || ((b.loss || 0) - (a.loss || 0)));
+      if (!bad.length) {
+        L.push('     none - all ' + rowsEp.size + ' endpoint test(s) were under the thresholds (fleet means)');
+      } else {
+        L.push('     ' + bad.length + ' of ' + rowsEp.size + ' endpoint test(s) (fleet mean across their agents):');
+        for (const r of bad.slice(0, TEP_SWEEP_MAX_TESTS)) {
+          const parts = [];
+          if (r.avail != null) parts.push('avail ' + (Math.round(r.avail * 10) / 10) + '%' + (r.availAgents ? ' (' + r.availAgents + ' agents < 100%)' : ''));
+          if (r.loss != null) parts.push('loss ' + (Math.round(r.loss * 10) / 10) + '%');
+          if (r.lat != null) parts.push('lat ' + Math.round(r.lat) + 'ms');
+          L.push('     ' + (String(r.tid) === String(opt.subjectTestId) ? '>> ' : '   ') + r.name + ' - ' + r.agents + ' agents; ' + parts.join(', ')
+            + (r.avail === 0 ? '  [failing the WHOLE window - standing fault, likely background]' : ''));
+        }
+      }
+    }
+    L.push('');
+
+    // ---- 6c SNMP devices
+    L.push('  6c · SNMP devices (Device Layer) at the rounds that matter');
+    const okRounds = snmpRounds.map((x, i) => ({ ...x, res: snmp[i] })).filter((x) => x.res && x.res.ok);
+    const anyNodes = okRounds.some((x) => x.res.nodes.length);
+    if (!snmpRounds.length || !okRounds.length) {
+      L.push('     (device layer could not be read for this window)');
+      notes.push('SNMP devices');
+    } else if (!anyNodes) {
+      L.push('     none - no SNMP-monitored devices reported in these rounds');
+    } else {
+      L.push('     Rounds read: ' + okRounds.map((x) => hhmm(x.r) + ' (' + x.why + ')').join(', '));
+      // Same-site matching: an agent named "SITE-FLOOR-..." and a switch named
+      // "SITE-FLOOR-..." are almost certainly in the same closet. Match on the
+      // first two name tokens, and on which agent polls the device.
+      const sitePrefixes = (opt.siteAgents || []).map((a) => {
+        const toks = String(a.name || '').split(/[-_. ]+/).filter(Boolean);
+        return toks.length >= 2 && /\d/.test(toks[0] + toks[1]) ? { p: (toks[0] + '-' + toks[1]).toUpperCase(), name: a.name } : null;
+      }).filter(Boolean);
+      const siteIds = new Set((opt.siteAgents || []).map((a) => String(a.id)));
+      const devs = new Map();
+      for (const x of okRounds) {
+        for (const n of x.res.nodes) {
+          const id = String(n.dmDeviceId);
+          if (!devs.has(id)) {
+            const nm = String(n.displayName || n.name || n.sysName || ('device ' + id));
+            const site = sitePrefixes.find((sp) => nm.toUpperCase().replace(/_/g, '-').startsWith(sp.p));
+            const pollers = (n.deviceAgents || []).map((a) => String(a.vAgentId));
+            devs.set(id, { id, name: nm, site: site ? site.name : null, polledByFlagged: pollers.some((v) => siteIds.has(v)), per: [] });
+          }
+          const dm = n.deviceMetrics || {};
+          const b = dm.deviceMetrics || {};
+          const ag = dm.deviceAggregatedMetrics || {};
+          const im = dm.interfaceMetrics || {};
+          devs.get(id).per.push({
+            r: x.r, why: x.why,
+            down: b.status != null && b.status !== 0,
+            cpu: Number.isFinite(ag.cpu) ? ag.cpu * 100 : null,
+            mem: Number.isFinite(ag.memory) ? ag.memory * 100 : null,
+            err: (im.errorRateIn || 0) + (im.errorRateOut || 0),
+            disc: (im.discardRateIn || 0) + (im.discardRateOut || 0),
+            oper: im.operUpInterfaceCount, admin: im.adminUpInterfaceCount,
+          });
+        }
+      }
+      const notable = (d) => d.per.some((p) => p.down || (p.cpu != null && p.cpu >= 75) || (p.mem != null && p.mem >= 75)
+        || p.err >= TEP_SWEEP_DISC_FLAG || p.disc >= TEP_SWEEP_DISC_FLAG);
+      const all = [...devs.values()];
+      const shown = all.filter((d) => notable(d) || d.site || d.polledByFlagged)
+        .sort((a, b) => ((b.site ? 2 : 0) + (b.polledByFlagged ? 1 : 0)) - ((a.site ? 2 : 0) + (a.polledByFlagged ? 1 : 0))
+          || Math.max(...b.per.map((p) => p.disc + p.err * 10)) - Math.max(...a.per.map((p) => p.disc + p.err * 10)));
+      L.push('     ' + all.length + ' device(s) reporting; ' + all.filter(notable).length
+        + ' with something notable (down, cpu/mem >= 75%, errors or discards >= ' + TEP_SWEEP_DISC_FLAG + ').');
+      L.push('     Compare each device\'s numbers at the BAD rounds with its CLEAN baseline: a device that is');
+      L.push('     only unhappy when the test fails is a suspect; one that is always like that is background.');
+      for (const d of shown.slice(0, TEP_SWEEP_MAX_DEVICES)) {
+        const tag = d.site ? '  <- same site as agent ' + d.site : (d.polledByFlagged ? '  <- polled by a flagged agent' : '');
+        L.push('     ' + d.name + tag);
+        for (const p of d.per) {
+          const bits = [];
+          if (p.down) bits.push('UNREACHABLE');
+          if (p.cpu != null) bits.push('cpu ' + Math.round(p.cpu) + '%');
+          if (p.mem != null) bits.push('mem ' + Math.round(p.mem) + '%');
+          bits.push('errors ' + (Math.round(p.err * 100) / 100));
+          bits.push('discards ' + (Math.round(p.disc * 100) / 100));
+          if (Number.isFinite(p.oper) && Number.isFinite(p.admin)) bits.push('ports up ' + p.oper + '/' + p.admin + ' admin-up');
+          L.push('        ' + hhmm(p.r) + ' ' + p.why.padEnd(14) + ' ' + bits.join(', '));
+        }
+      }
+      if (shown.length > TEP_SWEEP_MAX_DEVICES) L.push('        ... +' + (shown.length - TEP_SWEEP_MAX_DEVICES) + ' more');
+      L.push('     (error/discard rates are as ThousandEyes reports them for the device; ports admin-up but');
+      L.push('      not oper-up are normal for unused access ports and are not a fault on their own.)');
+    }
+    L.push('');
+
+    // ---- 6d alerts in the window
+    L.push('  6d · Alerts that fired in the window (any state, any test)');
+    if (!alerts) {
+      L.push('     (alert history could not be read)');
+      notes.push('alert history');
+    } else if (!alerts.rows.length) {
+      L.push('     none');
+    } else {
+      L.push('     ' + alerts.total + ' alert(s)' + (alerts.total > alerts.rows.length ? ', newest ' + alerts.rows.length + ' read' : '')
+        + ', grouped by rule and test, oldest first:');
+      // One line per rule+test with every firing listed: the same rule
+      // re-firing every 20 minutes reads as ONE recurring condition, which is
+      // what it is, and the times line up against the chart window above.
+      const groups = new Map();
+      for (const a of alerts.rows) {
+        const e = a._embedded || {};
+        const rule = e.rule || {};
+        const test = e.test || {};
+        const key = (rule.id || rule.name) + '|' + (test.id || test.name);
+        if (!groups.has(key)) groups.set(key, { rule, test, sev: String(a.severity || '').toLowerCase(), spans: [] });
+        const st = Number(a.start);
+        const en = Number(a.end);
+        if (Number.isFinite(st)) groups.get(key).spans.push({ st, txt: hhmm(st / 1000) + (Number.isFinite(en) && en > 0 ? '-' + hhmm(en / 1000) : ' (still active)') });
+      }
+      const gl = [...groups.values()].sort((a, b) => b.spans.length - a.spans.length);
+      for (const g of gl.slice(0, TEP_SWEEP_MAX_ALERTS)) {
+        g.spans.sort((a, b) => a.st - b.st);
+        L.push('     ' + (String(g.test.id) === String(opt.subjectTestId) ? '>> ' : '   ') + (g.rule.name || 'alert') + '  on  '
+          + (g.test.name || '?') + ' [' + (g.rule.type || g.test.type || '?') + ', ' + g.sev + ']'
+          + (g.rule.expressionText ? ' - ' + g.rule.expressionText : ''));
+        L.push('        ' + g.spans.length + 'x: ' + g.spans.map((x) => x.txt).join(', '));
+      }
+      if (gl.length > TEP_SWEEP_MAX_ALERTS) L.push('        ... +' + (gl.length - TEP_SWEEP_MAX_ALERTS) + ' more rule/test pairs');
+    }
+    L.push('');
+    return { lines: L, missing: notes };
   }
 
   /** The model-facing instructions both briefs share, from triage step 4
@@ -15345,17 +15840,26 @@
        itself, the response's last chunk is the only thing that tells a live
        brief which round id to trace at. Without it there were no path traces
        at all unless the user happened to be parked on a round. */
-    for (const spec of TEP_BRAIN_AVAIL_TIMELINES.concat([TEP_BRAIN_LOSS_TIMELINE])) {
+    const tlSpecs = tepBrainTimelineSpecs(typeKey, tepBrainPageDirection());
+    let emptyStrip = null;
+    for (const spec of tlSpecs.avail.concat([tlSpecs.loss])) {
       // eslint-disable-next-line no-await-in-loop -- candidates are tried in
-      // order and the first that answers wins; a dead one is never retried.
-      strip = await tepBrainTimeline(testId, stripAgent, spec, ivl).catch(() => null);
-      if (strip) { strip.agent = stripAgent; break; }
+      // order and the first that answers WITH DATA wins; a dead one is never
+      // retried. An all-null answer is kept only as a last resort, so the
+      // strip section can say "no data" rather than vanish.
+      const got = await tepBrainTimeline(testId, stripAgent, spec, ivl).catch(() => null);
+      if (got) got.spec = spec;
+      if (got && got.hasData) { strip = got; break; }
+      if (got && !emptyStrip) emptyStrip = got;
     }
+    if (!strip && emptyStrip) strip = emptyStrip;
+    if (strip) strip.agent = stripAgent;
     /* Latency strip, always. Two jobs: it shows the shape of the degradation
        alongside availability, and it decides WHICH rounds get traced — the
        point of a trace is to see what the path looked like when latency was
        up, so tracing only the focused round throws away the comparison. */
-    const latStrip = await tepBrainTimeline(testId, stripAgent, TEP_BRAIN_LAT_TIMELINE, ivl)
+    const latStrip = await tepBrainTimeline(testId, stripAgent, tlSpecs.lat, ivl)
+      .then((x) => (x && x.hasData ? x : null))
       .catch(() => null);
     if (latStrip) latStrip.agent = stripAgent;
 
@@ -15382,10 +15886,14 @@
       const pulled = await Promise.all(ranked.map((oid) => {
         const ot = list.find((x) => String(x && (x.testId != null ? x.testId : x.id)) === oid) || null;
         const oIvl = Number(ot && ot.interval) > 0 ? Number(ot.interval) : ivl;
-        return tepBrainTimeline(oid, stripAgent, TEP_BRAIN_LAT_TIMELINE, oIvl).catch(() => null);
+        // Each sibling on ITS OWN type's series (an agent-to-agent sibling has
+        // no net/latency), and loss when one-way latency is the only option.
+        const oSpecs = tepBrainTimelineSpecs(ot && ot.testType, tlSpecs.direction || 'TO_TARGET');
+        const oSpec = oSpecs.direction ? oSpecs.loss : oSpecs.lat;
+        return tepBrainTimeline(oid, stripAgent, oSpec, oIvl).catch(() => null);
       }));
       ranked.forEach((oid, i) => {
-        if (!pulled[i] || !pulled[i].values.length) return;
+        if (!pulled[i] || !pulled[i].values.length || !pulled[i].hasData) return;
         const ot = list.find((x) => String(x && (x.testId != null ? x.testId : x.id)) === oid) || null;
         sibStrips.push({ id: oid, name: tepBrainTestName(oid, ot, testNames), strip: pulled[i] });
       });
@@ -15421,6 +15929,28 @@
     const axisEnd = axis ? axis.start + (axis.len - 1) * axis.step : null;
     const inAxis = (t) => (axis == null ? true : (t >= axis.start && t <= axisEnd));
 
+    const chartWin = tepPageChartWindow();
+    /* Every agent's episodes over the chart window (see tepPageChartWindow).
+       One timeline per agent on the same series as the strip; the strip
+       agent's own timeline is reused. Flagged agents first, so the cap never
+       drops the one that matters. */
+    const chartEps = [];
+    if (chartWin && strip && strip.hasData && strip.spec) {
+      const isAvailSeries = /availability/.test(strip.label);
+      const order = rows.slice().sort((a, b) => (b.flagged ? 1 : 0) - (a.flagged ? 1 : 0)).map((r) => r.id);
+      if (stripAgent && !order.includes(String(stripAgent))) order.unshift(String(stripAgent));
+      const picked = order.slice(0, TEP_BRAIN_CHART_AGENTS);
+      const tls = await Promise.all(picked.map((aid) => (String(aid) === String(stripAgent)
+        ? Promise.resolve(strip)
+        : tepBrainTimeline(testId, aid, strip.spec, ivl).catch(() => null))));
+      picked.forEach((aid, i) => {
+        const ep = tepBrainChartEpisodes(tls[i], chartWin, isAvailSeries);
+        if (ep) chartEps.push({ id: aid, name: tepBrainAgentMeta(aid, agentNames).name, ep });
+      });
+      chartEps.isAvail = isAvailSeries;
+      chartEps.skipped = Math.max(0, order.length - picked.length);
+    }
+
     const traceRounds = [];
     const roundAt = (idx) => {
       if (!axis) return null;
@@ -15431,14 +15961,45 @@
     if (focusRound == null && axis) focusRound = axisEnd;
     if (focusRound != null) traceRounds.push({ t: focusRound, why: 'the round under investigation' });
 
-    if (latAligned && latStrip.values.length) {
+    /* Comparison rounds come from the minutes the user is looking at: the
+       chart window when the page has one, else the strip span around the
+       focus. The timeline answers with the WHOLE retention (weeks of rounds),
+       and searching all of it picked "the worst latency" from another week. */
+    const idxOf = (t) => (axis ? Math.round((t - axis.start) / axis.step) : -1);
+    let pickLo = 0;
+    let pickHi = axis ? axis.len - 1 : -1;
+    if (axis) {
+      if (chartWin) {
+        pickLo = Math.max(0, idxOf(chartWin.from));
+        pickHi = Math.min(axis.len - 1, idxOf(chartWin.to));
+      } else if (focusRound != null) {
+        const fi = idxOf(focusRound);
+        pickLo = Math.max(0, fi - TEP_BRAIN_STRIP_SPAN);
+        pickHi = Math.min(axis.len - 1, fi + TEP_BRAIN_STRIP_SPAN);
+      }
+      if (pickHi < pickLo) { pickLo = 0; pickHi = axis.len - 1; }
+    }
+    /* Latency drives the picks only when it really covers the range — one-way
+       latency on an agent-to-agent test is a handful of values in a day, and
+       "the cleanest of two numbers" is not a baseline. Otherwise loss does. */
+    let latInRange = 0;
+    if (latAligned) for (let i = pickLo; i <= pickHi && i < latStrip.values.length; i++) if (latStrip.values[i] != null) latInRange++;
+    const latUsable = latAligned && latInRange >= Math.max(3, (pickHi - pickLo + 1) / 2);
+    const lossPickable = !latUsable && strip && strip.hasData && axis
+      && strip.startRound === axis.start && /loss/.test(strip.label);
+    // Agents whose traces matter most: flagged in the round, then the strip agent.
+    const tracePrefer = chartEps.filter((c) => c.ep.nb > 0).sort((a, b) => b.ep.nb - a.ep.nb).map((c) => String(c.id));
+    for (const r of rows) if (r.flagged && !tracePrefer.includes(String(r.id))) tracePrefer.push(String(r.id));
+    if (stripAgent && !tracePrefer.includes(String(stripAgent))) tracePrefer.push(String(stripAgent));
+
+    if (latUsable && latStrip.values.length) {
       const vals = latStrip.values;
       let focusIdx = -1;
       if (focusRound != null) {
         const i = Math.round((focusRound - axis.start) / axis.step);
         if (i >= 0 && i < vals.length) focusIdx = i;
       }
-      const finite = vals.filter((v) => v != null && Number.isFinite(v));
+      const finite = vals.slice(pickLo, pickHi + 1).filter((v) => v != null && Number.isFinite(v));
       const sorted = finite.slice().sort((a2, b2) => a2 - b2);
       const median = sorted.length ? sorted[Math.floor(sorted.length / 2)] : null;
       const focusVal = focusIdx >= 0 ? vals[focusIdx] : null;
@@ -15447,7 +16008,7 @@
         : (median != null ? median * 1.5 : null);
       if (bar != null) {
         const cands = [];
-        for (let i = 0; i < vals.length; i++) {
+        for (let i = pickLo; i <= pickHi && i < vals.length; i++) {
           if (i === focusIdx) continue;
           const v = vals[i];
           if (v == null || !Number.isFinite(v)) continue;
@@ -15465,7 +16026,7 @@
       // One clean baseline so the elevated paths have something to differ from.
       let bestIdx = -1;
       let bestVal = Infinity;
-      for (let i = 0; i < vals.length; i++) {
+      for (let i = pickLo; i <= pickHi && i < vals.length; i++) {
         const v = vals[i];
         if (v == null || !Number.isFinite(v) || i === focusIdx) continue;
         if (v < bestVal) { bestVal = v; bestIdx = i; }
@@ -15473,6 +16034,37 @@
       const t = bestIdx >= 0 ? roundAt(bestIdx) : null;
       if (t != null && inAxis(t) && !traceRounds.some((r) => r.t === t)) {
         traceRounds.push({ t, why: 'cleanest round in the window, ' + Math.round(bestVal) + 'ms - baseline' });
+      }
+    } else if (lossPickable) {
+      /* No latency series (agent-to-agent tests have none worth reading), so
+         loss picks the rounds: the lossiest ones in view, plus the clean round
+         nearest the focus as the baseline — a path that changes between a
+         lossy round and a clean one is the thing to chase. */
+      const vals = strip.values;
+      const fIdx = focusRound != null ? idxOf(focusRound) : -1;
+      const cands = [];
+      for (let i = pickLo; i <= pickHi && i < vals.length; i++) {
+        const v = vals[i];
+        if (i === fIdx || v == null || !(v > 0)) continue;
+        cands.push({ i, v });
+      }
+      cands.sort((a2, b2) => (b2.v - a2.v) || (Math.abs(a2.i - fIdx) - Math.abs(b2.i - fIdx)));
+      for (const c of cands) {
+        if (traceRounds.length >= TEP_BRAIN_TRACE_ROUNDS - 1) break;
+        const t = roundAt(c.i);
+        if (t != null && inAxis(t) && !traceRounds.some((r) => r.t === t)) {
+          traceRounds.push({ t, why: 'loss ' + (Math.round(c.v * 10) / 10) + '% in this round' });
+        }
+      }
+      let clean = -1;
+      for (let d = 1; d <= TEP_BRAIN_STRIP_SPAN && clean < 0; d++) {
+        for (const i of [fIdx - d, fIdx + d]) {
+          if (i >= pickLo && i <= pickHi && vals[i] === 0) { clean = i; break; }
+        }
+      }
+      const ct = clean >= 0 ? roundAt(clean) : null;
+      if (ct != null && !traceRounds.some((r) => r.t === ct)) {
+        traceRounds.push({ t: ct, why: 'nearest clean round (0% loss) - baseline' });
       }
     } else if (focusRound != null && axis) {
       /* No usable latency axis: fall back to the rounds either side of the
@@ -15488,8 +16080,9 @@
     }
     if (!traceRounds.length && focusRound != null) traceRounds.push({ t: focusRound, why: 'current round' });
     const traced = await Promise.all(traceRounds.slice(0, TEP_BRAIN_TRACE_ROUNDS).map(async (r) => ({
-      ...r, path: await tepBrainPathProbe(testId, r.t, tStep).catch(() => null),
+      ...r, path: await tepBrainPathProbe(testId, r.t, tStep, tlSpecs.direction, tracePrefer).catch(() => null),
     })));
+
 
 
     /* The round-by-round strip. One value per bin either side of the focused
@@ -15542,6 +16135,10 @@
     L.push(' 2 AGENT      is a flagged agent also bad on its other tests? if yes the');
     L.push('              agent or its uplink is the suspect, not this target.');
     L.push(' 3 TARGET     are other tests to the SAME host also bad?');
+    L.push(' 3b SAME TIME  section 6 sweeps EVERYTHING else in the window: other');
+    L.push('              enterprise and endpoint tests, SNMP devices, alerts. A device');
+    L.push('              on the same site/floor that is unhappy only at the bad rounds,');
+    L.push('              or unrelated tests failing in the same minutes, is the lead.');
     tepBrainSharedGuidance(L);
     L.push('### CAPTURE');
     L.push('Test     ' + testId + ' · ' + tepBrainTestName(testId, subject, testNames)
@@ -15694,7 +16291,10 @@
              than a mean, and the two must never be allowed to contradict each
              other in the same brief — a reader cannot adjudicate that. The
              strip owns the verdict; this block stays as supporting context. */
-          if (strip && strip.values.length) {
+          if (chartEps.length) {
+            L.push('  (see THE CHART WINDOW section below for what failed and when —');
+            L.push('   it, not this mean, is the basis for judging blip vs pattern.)');
+          } else if (strip && strip.hasData) {
             L.push('  (see the PER-ROUND STRIP below for what actually failed and when —');
             L.push('   it, not this mean, is the basis for judging blip vs pattern.)');
           } else if (totalRounds != null) {
@@ -15711,7 +16311,77 @@
       }
     }
 
-    if (strip && strip.values.length) {
+    if (chartEps.length) {
+      const multiDay = (chartWin.to - chartWin.from) > 20 * 3600;
+      const fmt = (t) => {
+        const iso = new Date(t * 1000).toISOString();
+        return (multiDay ? iso.slice(5, 10) + ' ' : '') + iso.slice(11, 16) + 'Z';
+      };
+      const fmtFull = (t) => new Date(t * 1000).toISOString().replace('T', ' ').slice(0, 16) + 'Z';
+      const hrs = Math.round(((chartWin.to - chartWin.from) / 3600) * 10) / 10;
+      L.push('### THE CHART WINDOW THE USER IS LOOKING AT   (blip or pattern? JUDGE IT HERE)');
+      L.push('  ' + fmtFull(chartWin.from) + ' to ' + fmtFull(chartWin.to) + '  (' + hrs + 'h, the span the TE chart is zoomed to'
+        + (chartWin.clipped ? ', clipped to the last 7 days of it' : '') + ')');
+      L.push('  The user zoomed to this span on purpose. If it shows recurrence, your');
+      L.push('  answer must describe the recurrence (how many episodes, how far apart,');
+      L.push('  first and last), not just the one round they clicked. Never call it a');
+      L.push('  one-off blip unless this section says ISOLATED.');
+      L.push('  Series: ' + strip.label + '; a round counts as bad at '
+        + (chartEps.isAvail ? 'availability below 100%' : TEP_BRAIN_CHART_LOSS_SPIKE + '% loss or more (one lost probe reads ~2%, ignored)') + '.');
+      for (const c of chartEps) {
+        const ep = c.ep;
+        L.push('');
+        L.push('  ' + c.name + ' — ' + tepBrainChartVerdict(ep));
+        if (!ep.nb) {
+          if (ep.nMinor) L.push('      (' + ep.nMinor + ' round(s) with a single lost probe - noise)');
+          continue;
+        }
+        L.push('      ' + ep.nb + ' bad of ' + ep.n + ' rounds; worst ' + (Math.round(ep.worst * 10) / 10) + '%'
+          + '; first ' + fmt(ep.eps[0].t) + ', last ' + fmt(ep.eps[ep.eps.length - 1].end));
+        const shown = ep.eps.slice(0, TEP_BRAIN_CHART_MAX_LISTED).map((e) => fmt(e.t) + ' ' + (Math.round(e.peak)) + '%'
+          + (e.rounds > 1 ? ' x' + e.rounds + ' rounds' : ''));
+        L.push('      episodes: ' + shown.join(', ')
+          + (ep.eps.length > TEP_BRAIN_CHART_MAX_LISTED ? ', ... +' + (ep.eps.length - TEP_BRAIN_CHART_MAX_LISTED) + ' more' : ''));
+        if (ep.headBad || ep.tailBad) {
+          L.push('      !! still bad at the ' + (ep.headBad && ep.tailBad ? 'start AND end' : (ep.headBad ? 'start' : 'end'))
+            + ' of the window - it continues beyond what is shown.');
+        }
+      }
+      /* SAME ROUND, SEVERAL AGENTS? The single most useful split: bad rounds
+         shared by several agents point at the target or a common path; bad
+         rounds unique to one agent point at that agent's site or uplink. */
+      if (chartEps.length > 1) {
+        const byT = new Map();
+        for (const c of chartEps) for (const t of c.ep.badTimes) byT.set(t, (byT.get(t) || 0) + 1);
+        const total = byT.size;
+        const shared = [...byT.values()].filter((k) => k >= 2).length;
+        if (total) {
+          L.push('');
+          L.push('  Same-round check across these ' + chartEps.length + ' agents: ' + shared + ' of ' + total
+            + ' bad round(s) hit 2+ agents at once.');
+          L.push(shared === 0
+            ? '  -> no bad round is shared: at every one of those moments the other agents reached the\n'
+              + '     target fine, so it is not the target going down. Check whether the affected agents\n'
+              + '     share a site, network or egress — interleaved failures behind one edge still point at it.'
+            : (shared / total >= 0.5
+              ? '  -> mostly shared: suspect the target or a path the agents have in common.'
+              : '  -> mostly agent-specific, with some overlap: check what the overlapping rounds share.'));
+        }
+      }
+      if (chartEps.skipped) L.push('  (' + chartEps.skipped + ' more agent(s) not listed - capped at ' + TEP_BRAIN_CHART_AGENTS + ')');
+      L.push('');
+    }
+
+    if (strip && strip.values.length && !strip.hasData) {
+      /* All nulls means the WRONG SERIES or no measurements — never "clean".
+         Printing 49 dashes followed by "0 of 49 not clean" read to a model as
+         a clean bill of health. */
+      L.push('### PER-ROUND STRIP');
+      L.push('  NO PER-ROUND DATA came back for ' + tepBrainAgentMeta(strip.agent, agentNames).name
+        + ' (' + strip.label + '). This is a GAP in the snapshot, not evidence that');
+      L.push('  the rounds were clean. Judge from the other sections, and say so.');
+      L.push('');
+    } else if (strip && strip.values.length) {
       const meta = tepBrainAgentMeta(strip.agent, agentNames);
       // Locate the focused round in the series when the response dated itself.
       let focusIdx = -1;
@@ -15737,7 +16407,11 @@
       const isBad = (v) => v != null && (strip.label.indexOf('availability') >= 0 ? v < 100 : v > 0);
       const bad = slice.filter(isBad).length;
       L.push('  ' + bad + ' of ' + slice.length + ' round(s) in this strip are not clean'
-        + (bad === 1 ? ' — a single isolated failure.' : (bad === 0 ? '.' : ' — the failure repeats.')));
+        + (bad === 1 ? ' — the only one in THIS strip.' : (bad === 0 ? '.' : ' — the failure repeats.')));
+      if (chartEps.length) {
+        L.push('  This strip is a close-up of ' + slice.length + ' rounds. THE CHART WINDOW section above');
+        L.push('  covers the whole span the user is looking at and owns the blip-vs-pattern call.');
+      }
       /* THE EDGES ARE NOT EVIDENCE OF RECOVERY. A strip that is still failing at
          its first or last value tells you nothing about what happened outside
          it, and reading the edge as the end of an incident is how a bounded
@@ -15774,13 +16448,28 @@
 
     if (sibStrips.length && strip) {
       L.push('### SAME AGENT, SAME MINUTES   (did its other tests move too?)');
-      L.push('Latency per round for other tests this agent runs, over the same');
+      L.push('Per-round values for other tests this agent runs, over the same');
       L.push('window. If they all step together the agent or its uplink is the');
       L.push('suspect; if only the subject moves, the problem is specific to that');
       L.push('target or its path.');
+      /* SAME MINUTES, by time: these timelines span weeks, so "the last 49
+         values" were TODAY's rounds even when the subject strip was on a round
+         from a month ago. Slice each sibling to the subject strip's minutes. */
+      let sFrom = null;
+      let sTo = null;
+      if (strip.startRound != null && strip.step > 0) {
+        let fi = strip.values.length - 1;
+        if (onRound) fi = Math.max(0, Math.min(strip.values.length - 1, Math.round((pageTime.focusSec - strip.startRound) / strip.step)));
+        sFrom = strip.startRound + Math.max(0, fi - TEP_BRAIN_STRIP_SPAN) * strip.step;
+        sTo = strip.startRound + Math.min(strip.values.length - 1, fi + TEP_BRAIN_STRIP_SPAN) * strip.step;
+      }
       for (const ss of sibStrips) {
-        const v = ss.strip.values.slice(-TEP_BRAIN_STRIP_SPAN * 2 - 1);
-        L.push('  ' + ss.name + ' (' + ss.strip.step + 's bins): '
+        const st = ss.strip;
+        const v = (sFrom != null && st.startRound != null && st.step > 0)
+          ? st.values.slice(Math.max(0, Math.ceil((sFrom - st.startRound) / st.step)),
+            Math.max(0, Math.floor((sTo - st.startRound) / st.step) + 1))
+          : st.values.slice(-TEP_BRAIN_STRIP_SPAN * 2 - 1);
+        L.push('  ' + ss.name + ' (' + ss.strip.label + ', ' + ss.strip.step + 's bins): '
           + v.map((x) => (x == null ? '-' : String(Math.round(x)))).join(' '));
       }
       L.push('');
@@ -16051,6 +16740,39 @@
           + '  ' + tepBrainLat(g.avgLat));
       }
       L.push('');
+    }
+
+    /* 6 · the account-wide sweep over the same minutes (tepBrainWindowSweep).
+       Window: the chart the user zoomed to; else the surrounding context
+       window around a pinned round; else the panel's own live window. */
+    {
+      const nowS = Math.floor(Date.now() / 1000);
+      let sw = null;
+      if (chartWin) sw = { from: chartWin.from, to: chartWin.to };
+      else if (pageTime) {
+        const endS = Math.floor((pageTime.atMs + TEP_BRAIN_ROUND_PAD_MS) / 1000);
+        sw = { from: endS - DASH_METRICS_WINDOWS[ctxIdx].sec, to: endS };
+      } else sw = { from: nowS - tepMetricsWindowSec(), to: nowS };
+      // Bad rounds for the device snapshots: across the agents in trouble,
+      // nearest the focus first.
+      const focusS = onRound ? pageTime.focusSec : null;
+      const badTimes = [...new Set(chartEps.flatMap((c) => c.ep.badTimes))]
+        .sort((a, b) => (focusS == null ? b - a : Math.abs(a - focusS) - Math.abs(b - focusS)));
+      const baseline = traced.find((r) => /baseline/.test(r.why));
+      const siteAgents = chartEps.filter((c) => c.ep.nb > 0).map((c) => ({ id: c.id, name: c.name }))
+        .concat(flaggedRows.map((r) => ({ id: r.id, name: r.name })));
+      try {
+        const res = await tepBrainWindowSweep({
+          fromSec: sw.from, toSec: sw.to, focusSec: focusS, badRounds: badTimes,
+          cleanRound: baseline ? baseline.t : null, subjectTestId: testId, siteAgents, entMx: null,
+        });
+        for (const l of res.lines) L.push(l);
+        for (const m of res.missing) omitted.push(m + ' (sweep could not read it)');
+      } catch (e) {
+        L.push('### 6 · EVERYTHING ELSE IN THIS WINDOW');
+        L.push('  (sweep failed: ' + (e && e.message ? e.message : e) + ')');
+        L.push('');
+      }
     }
 
     if (omitted.length) {
@@ -16415,6 +17137,10 @@
     L.push(' 2 AGENT      is a flagged agent also bad on its other tests? if yes the');
     L.push('              agent or its local network is the suspect, not this target.');
     L.push(' 3 TARGET     are other tests to the SAME host also bad?');
+    L.push(' 3b SAME TIME  section 6 sweeps EVERYTHING else in the window: other');
+    L.push('              enterprise and endpoint tests, SNMP devices, alerts. A device');
+    L.push('              on the same site/floor that is unhappy only at the bad rounds,');
+    L.push('              or unrelated tests failing in the same minutes, is the lead.');
     tepBrainSharedGuidance(L);
 
     // CAPTURE
@@ -16658,6 +17384,37 @@
         + (startMs ? '  since ' + new Date(startMs).toISOString().replace('T', ' ').slice(0, 16) + 'Z' : ''));
     }
     L.push('');
+
+    /* 6 · account-wide sweep, same as the enterprise brief: every enterprise
+       and endpoint test, SNMP device and alert in the same minutes. Bad rounds
+       for the device snapshots are the rounds whose fleet failure share ran
+       well above usual. */
+    {
+      const cw = tepPageChartWindow();
+      const endS = Math.floor(anchorMs / 1000);
+      const sw = cw ? { from: cw.from, to: cw.to } : { from: endS - windowSec, to: endS };
+      const badR = [];
+      const av = S.avail || null;
+      if (av && av.length) {
+        const usualFail = tepEpBrainMedian(av.map((p) => 100 - p.v));
+        for (const p of av) {
+          if (p.r < sw.from || p.r > sw.to) continue;
+          if ((100 - p.v) >= Math.max(1, 2 * (Number.isFinite(usualFail) ? usualFail : 0) + 0.5)) badR.push(p.r);
+        }
+        badR.sort((a, b) => (usedRound == null ? b - a : Math.abs(a - usedRound) - Math.abs(b - usedRound)));
+      }
+      try {
+        const res = await tepBrainWindowSweep({
+          fromSec: sw.from, toSec: sw.to, focusSec: usedRound, badRounds: badR, cleanRound: null,
+          subjectTestId: testId, siteAgents: [], entMx: null,
+        });
+        for (const l of res.lines) L.push(l);
+      } catch (e) {
+        L.push('### 6 · EVERYTHING ELSE IN THIS WINDOW');
+        L.push('  (sweep failed: ' + (e && e.message ? e.message : e) + ')');
+        L.push('');
+      }
+    }
 
     let text = L.join('\n');
     let truncated = false;
@@ -20850,7 +21607,22 @@
   function buildEndpointAgentViewUrl(agent) {
     const id = agent && agent.id;
     if (!id) return '#';
+    // A Wireless Active Testing AP goes to ThousandEyes' Wireless view filtered
+    // to that one agent, not to its agent page: the agent page is about the
+    // device, while the filtered view shows the Wi-Fi it is testing.
+    // CONFIRMED via user request. Every "open this agent" route (map pins,
+    // cards, the testing view) comes through here, so this covers them all.
+    if (tepIsWatAgent(agent) || tepIsWatAgent(tepEndpointAgentById(id))) return tepWatAgentWirelessViewUrl(id);
     return `${ENDPOINT_AGENT_VIEW_BASE}?useV=2&id=${encodeURIComponent(String(id))}`;
+  }
+  /** TE's endpoint Wireless view scoped to one agent: the wireless scenario
+   *  plus the same lz-compressed machineId filter the test views use. */
+  function tepWatAgentWirelessViewUrl(id) {
+    const params = new URLSearchParams({ metric: 'gateway-signal-quality', scenarioId: 'eyebrowWireless', roundId: String(getEndpointViewRoundId()) });
+    const aid = teInitData && teInitData._currentAid != null ? String(teInitData._currentAid) : '';
+    if (aid) params.set('aid', aid);
+    params.set('filters', tepEndpointFilterParam(id));
+    return '/endpoint/views/?' + params.toString();
   }
 
   const ENTERPRISE_AGENT_SETTINGS_BASE = '/network-app-synthetics/agent-settings/enterprise/';
@@ -21463,6 +22235,7 @@
         : '<b>Loading the endpoint agents\u2026</b>The list fills in as soon as the roster arrives.') + '</div>' + tepDashMapWatFootHtml();
     }
     const pin = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-10.5a6.5 6.5 0 0 1 13 0C18.500 15.400 12 21 12 21z"/><circle cx="12" cy="10.500" r="2.300"/></svg>';
+    const teOut = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
     const row = (a, ssid) => {
       const on = !!(a.lastSeenMs && (Date.now() - a.lastSeenMs) < TEP_WAT_ONLINE_MS);
       const sub = [a.location || '', a.lastSeenMs ? 'seen ' + epRelativeTime(a.lastSeenMs) : ''].filter(Boolean).join(' \u00b7 ');
@@ -21475,7 +22248,10 @@
         + (sub ? '<span class="wp-sub">' + esc(sub) + '</span>' : '')
         + (a.model ? '<span class="wp-sub">' + esc([a.manufacturer, a.model].filter(Boolean).join(' ')) + '</span>' : '') + '</span>'
         + '<span class="wp-arr" aria-hidden="true">\u203a</span></button>'
+        + '<span class="wp-side">'
         + '<button type="button" class="wp-loc" data-wat-locate="' + esc(a.id) + '" title="Show on the map" aria-label="Show ' + esc(a.name) + ' on the map">' + pin + '</button>'
+        + '<a class="wp-te" href="' + esc(tepWatAgentWirelessViewUrl(a.id)) + '" target="_blank" rel="noopener noreferrer" title="Open in Views (the Wireless view, filtered to this AP)" aria-label="Open in Views, filtered to ' + esc(a.name) + '">' + teOut + '</a>'
+        + '</span>'
         + '</div>';
     };
     const grp = (label, n, cls, ic) => '<div class="wp-grp' + (cls ? ' ' + cls : '') + '">' + ic
@@ -28542,7 +29318,7 @@
             // The site view pins the client in its rail; elsewhere the click
             // still goes to the agent in ThousandEyes.
             if (ws) { tepWsSelect(ws, cKey); return; }
-            window.open(buildEndpointAgentViewUrl({ id: cl.machineId }), '_blank', 'noopener');
+            window.open(buildEndpointAgentViewUrl({ id: cl.machineId, wat: !!clWat }), '_blank', 'noopener');
           });
           place(cEl, x, y); stage.appendChild(cEl);
           clientPos.set(String(cl.machineId), { x, y });
@@ -29093,7 +29869,7 @@
     ].join('');
     const sub = [tepRfAgentFacts(tepEndpointAgentById(c.id), rec).platform, c.ssid || 'Hidden SSID',
       c.ap ? c.ap.label + (c.ap.name ? ' ' + c.ap.name : '') : '', c.channel != null ? 'ch ' + c.channel : '', c.band, rec.phyMode || ''].filter(Boolean).join(' \u00b7 ');
-    const url = buildEndpointAgentViewUrl({ id: c.id });
+    const url = buildEndpointAgentViewUrl({ id: c.id, wat: !!c.tester });
     const out = '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>';
     const pin = '<div class="tep-rf-block tep-rf-pin" data-bssid="c:' + esc(c.id) + '">'
       + '<div class="tep-rf-pin-hd"><b class="r-key" style="background:' + c.color + '"></b><span class="p-nm">' + esc(c.name) + '</span>'
@@ -30120,7 +30896,7 @@
       + row('Serial', f.serial) + row('Location', f.location) + row('Public IP', f.publicIp) + row('Private IP', f.privateIp)
       + row('License', f.license) + row('Last contact', f.lastSeen) + row('Labels', (f.labels || []).join(', '))
       + '</div>'
-      + (f.url ? '<div class="tep-rf-acts"><a class="tep-rf-act" href="' + esc(f.url) + '" target="_blank" rel="noopener noreferrer">Open this agent in ThousandEyes'
+      + (f.url ? '<div class="tep-rf-acts"><a class="tep-rf-act" href="' + esc(f.url) + '" target="_blank" rel="noopener noreferrer">' + (f.wat ? 'Open in Views' : 'Open this agent in ThousandEyes')
         + '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a></div>' : '')
       + '</div>';
   }
@@ -31079,7 +31855,7 @@
     const pickHub = (ev) => {
       ev.stopPropagation();
       if (body && body._tepRf) tepRfSelect(body, 'hub');
-      else window.open(buildEndpointAgentViewUrl({ id: rec.machineId }), '_blank', 'noopener');
+      else window.open(buildEndpointAgentViewUrl({ id: rec.machineId, wat: tepIsWatRec(rec) }), '_blank', 'noopener');
     };
     hub.addEventListener('click', pickHub);
     hub.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pickHub(ev); } });
@@ -31378,7 +32154,8 @@
       software: a.osVersion || '', agentVersion: a.agentVersion || '', serial: a.serial || '',
       location: a.location || '', publicIp: a.ip || '', privateIp: a.localIp || '', license: a.license || '',
       lastSeen: a.lastSeenMs ? epRelativeTime(a.lastSeenMs) : '', labels: Array.isArray(a.labels) ? a.labels : [],
-      url: id != null ? buildEndpointAgentViewUrl({ id }) : '',
+      url: id != null ? buildEndpointAgentViewUrl({ id, wat: tepIsWatRec(rec) || tepIsWatAgent(a) }) : '',
+      wat: tepIsWatRec(rec) || tepIsWatAgent(a),
     };
   }
   /** A testing AP's record narrowed to ONE SSID: only that network's BSSIDs,
@@ -31679,7 +32456,7 @@
         + '<ul><li>Results can take up to 20 minutes to appear after Wireless Active Testing is configured.</li>'
         + '<li>The access point needs an SSID configuration assigned to it (Agent Settings, SSID Configurations).</li>'
         + '<li>It has to be checking in' + (last ? ' \u2014 last contact was ' + esc(last) : '') + '.</li></ul>'
-        + '<a class="tep-rf-act" href="' + esc(buildEndpointAgentViewUrl({ id })) + '" target="_blank" rel="noopener noreferrer">Open this agent in ThousandEyes</a>'
+        + '<a class="tep-rf-act" href="' + esc(buildEndpointAgentViewUrl({ id, wat: true })) + '" target="_blank" rel="noopener noreferrer">Open in Views</a>'
         + '</div></div>';
     };
     // A poll for some other scope may be in flight; its result would not hold
